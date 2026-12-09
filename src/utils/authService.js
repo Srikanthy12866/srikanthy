@@ -8,6 +8,11 @@
 const AUTH_BASE_URL =
   import.meta.env.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com";
 
+const RESTRICTED_ADMIN_EMAILS = new Set([
+  "srikanthy12866@gmail.com",
+  "sonicc12866@gmail.com",
+]);
+
 const STORAGE_KEYS = {
   token: "gs_auth_token",
   refreshToken: "gs_refresh_token",
@@ -123,12 +128,17 @@ export const authService = {
   },
 
   async register(name, email, password) {
+    const normalizedEmail = (email || "").trim().toLowerCase();
+    if (RESTRICTED_ADMIN_EMAILS.has(normalizedEmail)) {
+      throw new Error("Administrator registration is disabled in the UI. Only standard user accounts can register here.");
+    }
+
     const res = await fetch(`${AUTH_BASE_URL}/api/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
         name: name.trim(),
-        email: email.trim(),
+        email: normalizedEmail,
         password,
       }),
     });

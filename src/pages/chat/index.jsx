@@ -280,7 +280,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
             className={`btn btn-sm ${authMode === "register" ? "btn-primary" : "btn-outline-secondary"}`}
             onClick={() => { setAuthMode("register"); setAuthError(""); }}
           >
-            Create Account
+            Register User Account
           </button>
         </div>
 

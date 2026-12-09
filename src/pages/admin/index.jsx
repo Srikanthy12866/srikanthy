@@ -426,6 +426,7 @@ export const AdminDashboard = () => {
                 </form>
 
                 <div className="admin-login-meta mt-4 pt-3 border-top small text-muted">
+                  <div className="mb-1">Administrator sign-in only — admin registration is disabled.</div>
                   <div>Auth Service: <code>{contactConfig.authBaseUrl}</code></div>
                   <div>Backend API: <code>{contactConfig.backendBaseUrl}</code></div>
                 </div>

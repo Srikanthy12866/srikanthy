@@ -1073,7 +1073,7 @@ ${collabData.proposal}
                     <FiShield className="fs-1 mb-3 text-primary" />
                     <h5>Authentication Required</h5>
                     <p className="text-muted small mb-4 mx-auto" style={{ maxWidth: "460px" }}>
-                      Tickets are protected by JWT role-based access control. Sign in to view the tickets you raised, or sign in with an Administrator account to view and manage all tickets across Go-Seek and the Portfolio.
+                      Tickets are protected by JWT role-based access control. Sign in to view the tickets you raised, or create a standard user account to track your requests.
                     </p>
                     <div className="d-flex justify-content-center gap-2 flex-wrap">
                       <Button
@@ -1094,11 +1094,8 @@ ${collabData.proposal}
                           setShowLoginModal(true);
                         }}
                       >
-                        Create Account
+                        Create User Account
                       </Button>
-                      <Link to="/admin" className="btn btn-outline-success">
-                        <FiShield className="me-1" /> Login as Admin
-                      </Link>
                     </div>
                   </div>
                 ) : (
@@ -1353,8 +1350,8 @@ ${collabData.proposal}
 
             <p className="text-muted small mb-3">
               {authMode === "login"
-                ? "Sign in to view all tickets you raised. Administrator accounts automatically unlock full ticket management."
-                : "Register an account to raise and track tickets across Go-Seek and the Portfolio."}
+                ? "Sign in with your account to view and track the tickets you raised."
+                : "Register a standard user account to raise and track tickets across Go-Seek and the Portfolio."}
             </p>
 
             {loginError && <Alert variant="danger" className="py-2 small">{loginError}</Alert>}
