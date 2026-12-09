@@ -44,6 +44,7 @@ import { SideNav } from "../../components/SideNav/SideNav";
 import { RightActionDock } from "../../components/RightActionDock/RightActionDock";
 import { UbuntuDownloadCenter } from "../../components/UbuntuDownloadCenter/UbuntuDownloadCenter";
 import { TicketTracker } from "../../components/TicketTracker/TicketTracker";
+import { HighlightedTickets } from "../../components/HighlightedTickets/HighlightedTickets";
 import { pingMicroservices } from "../../utils/healthCheck";
 import { authService } from "../../utils/authService";
 import { Container, Row, Col, Alert, Modal, Button } from "react-bootstrap";
@@ -282,6 +283,7 @@ export const Home = () => {
         ======================================================== */}
         <section id="support" className="section-padding support-section pt-0">
           <Container>
+            <HighlightedTickets compact />
             <TicketTracker />
           </Container>
         </section>

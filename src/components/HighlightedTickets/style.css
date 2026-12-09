@@ -1,0 +1,188 @@
+.highlighted-tickets-panel {
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(14, 165, 233, 0.06));
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 24px;
+}
+
+.highlighted-tickets-panel.compact {
+  padding: 16px 20px;
+}
+
+.highlighted-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.highlighted-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  color: #f59e0b;
+  margin-bottom: 6px;
+}
+
+.highlighted-heading {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+.highlighted-sub {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  opacity: 0.78;
+}
+
+.highlighted-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.15));
+  background: var(--card-bg, rgba(255, 255, 255, 0.04));
+  color: var(--text-color);
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.highlighted-refresh-btn:hover {
+  border-color: var(--accent-color, #38bdf8);
+}
+
+.highlighted-loading {
+  font-size: 0.88rem;
+  opacity: 0.75;
+  padding: 12px 0;
+}
+
+.highlighted-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.highlighted-card {
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--card-bg, rgba(15, 23, 42, 0.6));
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.12));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.highlighted-card.is-issue {
+  border-left: 4px solid #f59e0b;
+}
+
+.highlighted-card.is-noted {
+  border-left: 4px solid #38bdf8;
+}
+
+.highlighted-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.highlight-ribbon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.highlight-ribbon.issue {
+  background: rgba(245, 158, 11, 0.2);
+  color: #f59e0b;
+}
+
+.highlight-ribbon.noted {
+  background: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+}
+
+.highlighted-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.h-badge {
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-weight: 600;
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--text-color);
+}
+
+.h-badge.code {
+  font-family: monospace;
+}
+
+.h-badge.status-open {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+}
+
+.h-badge.status-in_progress {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+.h-badge.status-resolved,
+.h-badge.status-closed {
+  background: rgba(34, 197, 94, 0.16);
+  color: #4ade80;
+}
+
+.highlighted-card-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+.highlighted-card-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.82;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.highlighted-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  opacity: 0.72;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.15);
+}

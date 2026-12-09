@@ -278,6 +278,30 @@ export const authService = {
 
     return response;
   },
+
+  decodeTokenClaims() {
+    const { token } = readState();
+    if (!token || typeof token !== "string") return null;
+    try {
+      const parts = token.split(".");
+      if (parts.length < 2) return null;
+      const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+      const decoded = atob(padded);
+      return JSON.parse(decoded);
+    } catch {
+      return null;
+    }
+  },
+
+  async loginAsAdmin(email, password) {
+    const session = await this.login(email, password);
+    if (!session.isAdmin) {
+      await this.logout();
+      throw new Error("Access denied: This account does not have Administrator privileges.");
+    }
+    return session;
+  },
 };
 
 export default authService;

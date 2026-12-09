@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { meta, contactConfig } from "../../content_option";
 import { authService } from "../../utils/authService";
+import { HighlightedTickets } from "../../components/HighlightedTickets/HighlightedTickets";
 import { Container, Row, Col, Alert, Modal, Button } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import {
@@ -23,6 +24,7 @@ import {
   FiUser,
   FiClock,
   FiShield,
+  FiStar,
 } from "react-icons/fi";
 
 export const ContactUs = () => {
@@ -75,6 +77,8 @@ export const ContactUs = () => {
   const [loadingTickets, setLoadingTickets] = useState(false);
   const [updatingTicketId, setUpdatingTicketId] = useState(null);
   const [ticketStatusDrafts, setTicketStatusDrafts] = useState({});
+  const [highlightDrafts, setHighlightDrafts] = useState({});
+  const [highlightRefreshKey, setHighlightRefreshKey] = useState(0);
 
   // Login / Register Modal State
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -233,6 +237,53 @@ export const ContactUs = () => {
         show: true,
         variant: "danger",
         message: "Error updating status: " + err.message,
+        ticketCode: null,
+      });
+    } finally {
+      setUpdatingTicketId(null);
+    }
+  };
+
+  const handleToggleHighlight = async (ticket, nextHighlighted, labelOverride) => {
+    if (!isAuthenticated || !isAdmin) return;
+    const label = labelOverride || highlightDrafts[ticket.id] || ticket.highlightLabel || "TOP_ISSUE";
+    setUpdatingTicketId(ticket.id);
+    try {
+      const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${ticket.id}/highlight`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ highlighted: nextHighlighted, highlightLabel: label }),
+      });
+      const updated = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(updated.message || updated.error || "Failed to update highlight.");
+      }
+      setTicketsList((prev) =>
+        prev.map((t) =>
+          t.id === ticket.id
+            ? {
+                ...t,
+                highlighted: updated.highlighted,
+                highlightLabel: updated.highlightLabel,
+                highlightedAt: updated.highlightedAt,
+              }
+            : t
+        )
+      );
+      setHighlightRefreshKey((k) => k + 1);
+      setAlert({
+        show: true,
+        variant: "success",
+        message: updated.highlighted
+          ? `Pinned ${updated.ticketCode} as ${updated.highlightLabel === "TOP_NOTED" ? "TOP NOTED" : "TOP ISSUE"} for all users.`
+          : `Removed highlight from ${updated.ticketCode}.`,
+        ticketCode: null,
+      });
+    } catch (err) {
+      setAlert({
+        show: true,
+        variant: "danger",
+        message: "Error updating highlight: " + err.message,
         ticketCode: null,
       });
     } finally {
@@ -512,6 +563,9 @@ ${collabData.proposal}
             <hr className="t_border my-4 ml-0 text-left" />
           </Col>
         </Row>
+
+        {/* Publicly Visible Admin-Highlighted Top Issues / Top Noted */}
+        <HighlightedTickets refreshTrigger={highlightRefreshKey} />
 
         {/* 4 Navigation Tabs */}
         <div className="contact-mode-tabs mb-4">
@@ -965,6 +1019,11 @@ ${collabData.proposal}
                   </div>
 
                   <div className="d-flex align-items-center gap-2 flex-wrap">
+                    {isAdmin && (
+                      <Link to="/admin" className="btn btn-sm btn-success">
+                        <FiShield className="me-1" /> Full Admin Dashboard
+                      </Link>
+                    )}
                     {isAuthenticated && (
                       <Button variant="outline-secondary" size="sm" onClick={fetchTickets} disabled={loadingTickets}>
                         <FiRefreshCw className={loadingTickets ? "spin-icon" : ""} /> Refresh
@@ -1019,6 +1078,9 @@ ${collabData.proposal}
                       >
                         Create Account
                       </Button>
+                      <Link to="/admin" className="btn btn-outline-success">
+                        <FiShield className="me-1" /> Login as Admin
+                      </Link>
                     </div>
                   </div>
                 ) : (
@@ -1120,6 +1182,11 @@ ${collabData.proposal}
                                 <span className={`badge ${getPriorityBadgeClass(ticket.priority)}`}>
                                   {ticket.priority || "MEDIUM"}
                                 </span>
+                                {ticket.highlighted && (
+                                  <span className={`badge ${ticket.highlightLabel === "TOP_NOTED" ? "bg-info text-dark" : "bg-warning text-dark"}`}>
+                                    ★ {ticket.highlightLabel === "TOP_NOTED" ? "TOP NOTED" : "TOP ISSUE"}
+                                  </span>
+                                )}
                               </div>
                               <span className={`badge ${getStatusBadgeClass(ticket.status)} fs-7 px-3 py-1`}>
                                 ● {ticket.status || "OPEN"}
@@ -1141,9 +1208,35 @@ ${collabData.proposal}
                                 )}
                               </div>
 
-                              {/* Lifecycle Status Modification Option (Admin Only) */}
+                              {/* Lifecycle Status & Highlight Controls (Admin Only) */}
                               {isAdmin ? (
-                                <div className="status-updater-control d-flex align-items-center gap-2">
+                                <div className="status-updater-control d-flex align-items-center flex-wrap gap-2">
+                                  <select
+                                    className="form-select form-select-sm py-1 px-2"
+                                    style={{ width: "auto" }}
+                                    value={highlightDrafts[ticket.id] || ticket.highlightLabel || "TOP_ISSUE"}
+                                    onChange={(e) => {
+                                      const nextLabel = e.target.value;
+                                      setHighlightDrafts({ ...highlightDrafts, [ticket.id]: nextLabel });
+                                      if (ticket.highlighted) {
+                                        handleToggleHighlight(ticket, true, nextLabel);
+                                      }
+                                    }}
+                                    aria-label={`Highlight label for ${ticket.ticketCode}`}
+                                  >
+                                    <option value="TOP_ISSUE">Top Issue</option>
+                                    <option value="TOP_NOTED">Top Noted</option>
+                                  </select>
+                                  <Button
+                                    size="sm"
+                                    variant={ticket.highlighted ? "warning" : "outline-warning"}
+                                    className="py-1 px-2"
+                                    disabled={updatingTicketId === ticket.id}
+                                    onClick={() => handleToggleHighlight(ticket, !ticket.highlighted)}
+                                  >
+                                    <FiStar className="me-1" />
+                                    {ticket.highlighted ? "Unhighlight" : "Highlight"}
+                                  </Button>
                                   <label className="small text-muted mb-0 fw-semibold">Status:</label>
                                   <select
                                     className="form-select form-select-sm py-1 px-2 status-select"

@@ -164,6 +164,10 @@ const contactConfig = {
     ticketEndpoint: `${BACKEND_BASE_URL}/api/tickets`,
     myTicketsEndpoint: `${BACKEND_BASE_URL}/api/tickets/my`,
     adminTicketsEndpoint: `${BACKEND_BASE_URL}/api/tickets/admin/all`,
+    highlightedTicketsEndpoint: `${BACKEND_BASE_URL}/api/tickets/highlighted`,
+    adminDashboardEndpoint: `${BACKEND_BASE_URL}/api/admin/dashboard`,
+    adminTestNotificationEndpoint: `${BACKEND_BASE_URL}/api/admin/notifications/test`,
+    adminAuthOverviewEndpoint: `${AUTH_BASE_URL}/api/auth/admin/overview`,
 };
 
 const socialprofils = {
