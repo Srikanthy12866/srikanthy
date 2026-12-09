@@ -6,6 +6,7 @@ import { ContactUs } from "../pages/contact";
 import { About } from "../pages/about";
 import { Suggestion } from "../pages/suggestion";
 import { AdminDashboard } from "../pages/admin";
+import { ChatPage } from "../pages/chat";
 
 function AppRoutes() {
   const location = useLocation();
@@ -20,6 +21,7 @@ function AppRoutes() {
         <Route path="/contact" element={<ContactUs />} />
         <Route path="/suggestion" element={<Suggestion />} />
         <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/chat" element={<ChatPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>

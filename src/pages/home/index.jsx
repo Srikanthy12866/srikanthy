@@ -44,7 +44,7 @@ import { SideNav } from "../../components/SideNav/SideNav";
 import { RightActionDock } from "../../components/RightActionDock/RightActionDock";
 import { UbuntuDownloadCenter } from "../../components/UbuntuDownloadCenter/UbuntuDownloadCenter";
 import { TicketTracker } from "../../components/TicketTracker/TicketTracker";
-import { HighlightedTickets } from "../../components/HighlightedTickets/HighlightedTickets";
+import { ProjectIssuesModal } from "../../components/HighlightedTickets/HighlightedTickets";
 import { pingMicroservices } from "../../utils/healthCheck";
 import { authService } from "../../utils/authService";
 import { Container, Row, Col, Alert, Modal, Button } from "react-bootstrap";
@@ -54,6 +54,7 @@ export const Home = () => {
 
   // Ubuntu Download Center Modal for Go Seeker
   const [showDownloadCenter, setShowDownloadCenter] = useState(false);
+  const [showGoSeekIssues, setShowGoSeekIssues] = useState(false);
 
   // Skills filter state
   const [activeSkillCategory, setActiveSkillCategory] = useState("All");
@@ -283,7 +284,6 @@ export const Home = () => {
         ======================================================== */}
         <section id="support" className="section-padding support-section pt-0">
           <Container>
-            <HighlightedTickets compact />
             <TicketTracker />
           </Container>
         </section>
@@ -618,6 +618,15 @@ export const Home = () => {
                         <FiGithub className="me-2" />
                         <span>GitHub Repository</span>
                       </a>
+
+                      <button
+                        type="button"
+                        className="btn btn-outline-warning custom-btn d-flex align-items-center"
+                        onClick={() => setShowGoSeekIssues(true)}
+                      >
+                        <FiAlertCircle className="me-2" />
+                        <span>Issues</span>
+                      </button>
                     </div>
                   </div>
                 </Col>
@@ -931,6 +940,14 @@ export const Home = () => {
           />
         </Modal.Body>
       </Modal>
+
+      {/* Go-Seek Top Issues & Resolution Versions Modal */}
+      <ProjectIssuesModal
+        show={showGoSeekIssues}
+        onHide={() => setShowGoSeekIssues(false)}
+        projectName="Go-Seek"
+        source="Go-Seek"
+      />
     </HelmetProvider>
   );
 };

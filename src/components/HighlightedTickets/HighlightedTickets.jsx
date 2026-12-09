@@ -1,9 +1,16 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { FiAlertTriangle, FiBookmark, FiRefreshCw, FiClock } from "react-icons/fi";
+import { Modal } from "react-bootstrap";
+import { FiAlertTriangle, FiBookmark, FiRefreshCw, FiClock, FiCheckCircle, FiTag } from "react-icons/fi";
 import { contactConfig } from "../../content_option";
 import "./style.css";
 
-export const HighlightedTickets = ({ source = "", compact = false, refreshTrigger = 0 }) => {
+export const HighlightedTickets = ({
+  source = "",
+  title = "",
+  compact = false,
+  showEmptyState = false,
+  refreshTrigger = 0,
+}) => {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -31,19 +38,21 @@ export const HighlightedTickets = ({ source = "", compact = false, refreshTrigge
     loadHighlighted();
   }, [loadHighlighted, refreshTrigger]);
 
-  if (loading && compact) return null;
-  if (!loading && items.length === 0) return null;
+  if (loading && compact && !showEmptyState) return null;
+  if (!loading && items.length === 0 && !showEmptyState) return null;
+
+  const heading = title || (source ? `${source} — Top Issues & Top Noted` : "Top Issues & Top Noted");
 
   return (
-    <section className={`highlighted-tickets-panel ${compact ? "compact" : ""}`} aria-label="Top Issues and Top Noted">
+    <section className={`highlighted-tickets-panel ${compact ? "compact" : ""}`} aria-label={heading}>
       <div className="highlighted-header">
         <div className="highlighted-title-wrap">
           <span className="highlighted-live-pill">
             <FiAlertTriangle size={13} /> PINNED BY ADMIN
           </span>
-          <h4 className="highlighted-heading">Top Issues &amp; Top Noted</h4>
+          <h4 className="highlighted-heading">{heading}</h4>
           <p className="highlighted-sub">
-            Key issues and notable tickets highlighted by administrators for all users.
+            Key issues, notable items, and resolution versions highlighted by administrators.
           </p>
         </div>
         <button
@@ -58,11 +67,17 @@ export const HighlightedTickets = ({ source = "", compact = false, refreshTrigge
       </div>
 
       {loading ? (
-        <div className="highlighted-loading">Loading highlighted notices…</div>
+        <div className="highlighted-loading">Loading highlighted issues…</div>
+      ) : items.length === 0 ? (
+        <div className="highlighted-empty-state">
+          <FiCheckCircle size={24} className="mb-2 text-success" />
+          <div>No Top Issues or Top Noted tickets are currently pinned for {source || "this project"}.</div>
+        </div>
       ) : (
         <div className="highlighted-grid">
           {items.map((item) => {
             const isTopNoted = item.highlightLabel === "TOP_NOTED";
+            const isResolved = ["RESOLVED", "CLOSED"].includes((item.status || "").toUpperCase());
             return (
               <article
                 key={item.id || item.ticketCode}
@@ -82,7 +97,7 @@ export const HighlightedTickets = ({ source = "", compact = false, refreshTrigge
                   </span>
                   <div className="highlighted-badges">
                     <span className="h-badge code">{item.ticketCode}</span>
-                    <span className="h-badge source">{item.appSource || "Go-Seek"}</span>
+                    <span className="h-badge source">{item.appSource || source || "Go-Seek"}</span>
                     <span className={`h-badge status-${(item.status || "OPEN").toLowerCase()}`}>
                       {item.status || "OPEN"}
                     </span>
@@ -90,6 +105,23 @@ export const HighlightedTickets = ({ source = "", compact = false, refreshTrigge
                 </div>
                 <h5 className="highlighted-card-title">{item.title}</h5>
                 <p className="highlighted-card-desc">{item.description}</p>
+
+                <div className="highlighted-resolution-row">
+                  {item.resolvedVersion ? (
+                    <span className="resolved-version-badge">
+                      <FiTag size={12} /> Resolved in <strong>{item.resolvedVersion}</strong>
+                    </span>
+                  ) : isResolved ? (
+                    <span className="resolved-version-badge">
+                      <FiCheckCircle size={12} /> Resolved (Latest release)
+                    </span>
+                  ) : (
+                    <span className="pending-version-badge">
+                      Status: <strong>{item.status || "OPEN"}</strong> · Pending release fix
+                    </span>
+                  )}
+                </div>
+
                 <div className="highlighted-card-foot">
                   <span>Priority: <strong>{item.priority || "MEDIUM"}</strong></span>
                   {item.highlightedAt && (
@@ -104,6 +136,28 @@ export const HighlightedTickets = ({ source = "", compact = false, refreshTrigge
         </div>
       )}
     </section>
+  );
+};
+
+export const ProjectIssuesModal = ({ show, onHide, projectName = "Go-Seek", source = "Go-Seek" }) => {
+  return (
+    <Modal show={show} onHide={onHide} size="lg" centered>
+      <Modal.Header closeButton>
+        <Modal.Title className="fs-5 d-flex align-items-center gap-2">
+          <FiAlertTriangle className="text-warning" />
+          <span>{projectName} — Top Issues &amp; Resolution Versions</span>
+        </Modal.Title>
+      </Modal.Header>
+      <Modal.Body>
+        {show && (
+          <HighlightedTickets
+            source={source}
+            title={`${projectName} Top Issues & Top Noted`}
+            showEmptyState
+          />
+        )}
+      </Modal.Body>
+    </Modal>
   );
 };
 

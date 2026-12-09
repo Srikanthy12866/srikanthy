@@ -78,6 +78,7 @@ export const ContactUs = () => {
   const [updatingTicketId, setUpdatingTicketId] = useState(null);
   const [ticketStatusDrafts, setTicketStatusDrafts] = useState({});
   const [highlightDrafts, setHighlightDrafts] = useState({});
+  const [versionDrafts, setVersionDrafts] = useState({});
   const [highlightRefreshKey, setHighlightRefreshKey] = useState(0);
 
   // Login / Register Modal State
@@ -213,7 +214,10 @@ export const ContactUs = () => {
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: newStatus }),
+          body: JSON.stringify({
+            status: newStatus,
+            resolvedVersion: versionDrafts[ticketId] ?? "",
+          }),
         }
       );
 
@@ -223,8 +227,13 @@ export const ContactUs = () => {
       }
 
       setTicketsList((prev) =>
-        prev.map((t) => (t.id === ticketId ? { ...t, status: updated.status } : t))
+        prev.map((t) =>
+          t.id === ticketId
+            ? { ...t, status: updated.status, resolvedVersion: updated.resolvedVersion }
+            : t
+        )
       );
+      setHighlightRefreshKey((k) => k + 1);
 
       setAlert({
         show: true,
@@ -252,7 +261,11 @@ export const ContactUs = () => {
       const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${ticket.id}/highlight`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ highlighted: nextHighlighted, highlightLabel: label }),
+        body: JSON.stringify({
+          highlighted: nextHighlighted,
+          highlightLabel: label,
+          resolvedVersion: versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? "",
+        }),
       });
       const updated = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -266,6 +279,7 @@ export const ContactUs = () => {
                 highlighted: updated.highlighted,
                 highlightLabel: updated.highlightLabel,
                 highlightedAt: updated.highlightedAt,
+                resolvedVersion: updated.resolvedVersion,
               }
             : t
         )
@@ -563,9 +577,6 @@ ${collabData.proposal}
             <hr className="t_border my-4 ml-0 text-left" />
           </Col>
         </Row>
-
-        {/* Publicly Visible Admin-Highlighted Top Issues / Top Noted */}
-        <HighlightedTickets refreshTrigger={highlightRefreshKey} />
 
         {/* 4 Navigation Tabs */}
         <div className="contact-mode-tabs mb-4">
@@ -1002,6 +1013,13 @@ ${collabData.proposal}
             ======================================================== */}
             {activeTab === "registry" && (
               <div className="registry-wrap p-4 rounded-3">
+                {/* Highlighted Portfolio Top Issues & Top Noted shown inside My Tickets & Status */}
+                <HighlightedTickets
+                  source="Portfolio"
+                  title="Portfolio — Top Issues & Top Noted"
+                  refreshTrigger={highlightRefreshKey}
+                />
+
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
                   <div>
                     <h4 className="mb-1">
@@ -1187,6 +1205,11 @@ ${collabData.proposal}
                                     ★ {ticket.highlightLabel === "TOP_NOTED" ? "TOP NOTED" : "TOP ISSUE"}
                                   </span>
                                 )}
+                                {ticket.resolvedVersion && (
+                                  <span className="badge bg-success-subtle text-success border border-success-subtle">
+                                    Resolved in {ticket.resolvedVersion}
+                                  </span>
+                                )}
                               </div>
                               <span className={`badge ${getStatusBadgeClass(ticket.status)} fs-7 px-3 py-1`}>
                                 ● {ticket.status || "OPEN"}
@@ -1237,6 +1260,17 @@ ${collabData.proposal}
                                     <FiStar className="me-1" />
                                     {ticket.highlighted ? "Unhighlight" : "Highlight"}
                                   </Button>
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm py-1 px-2"
+                                    style={{ width: "110px" }}
+                                    placeholder="Fixed ver (v1.0)"
+                                    value={versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? ""}
+                                    onChange={(e) =>
+                                      setVersionDrafts({ ...versionDrafts, [ticket.id]: e.target.value })
+                                    }
+                                    aria-label={`Resolved version for ${ticket.ticketCode}`}
+                                  />
                                   <label className="small text-muted mb-0 fw-semibold">Status:</label>
                                   <select
                                     className="form-select form-select-sm py-1 px-2 status-select"
@@ -1259,7 +1293,9 @@ ${collabData.proposal}
                                     className="py-1 px-2"
                                     disabled={
                                       updatingTicketId === ticket.id ||
-                                      (ticketStatusDrafts[ticket.id] || ticket.status) === ticket.status
+                                      ((ticketStatusDrafts[ticket.id] || ticket.status) === ticket.status &&
+                                        (versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? "") ===
+                                          (ticket.resolvedVersion ?? ""))
                                     }
                                     onClick={() => handleStatusChange(ticket.id)}
                                   >

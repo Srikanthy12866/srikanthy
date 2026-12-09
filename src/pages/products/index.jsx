@@ -18,9 +18,11 @@ import {
   FiTerminal,
   FiInfo,
   FiArrowLeft,
+  FiAlertTriangle,
 } from "react-icons/fi";
 import { SiUbuntu, SiDebian, SiLinux } from "react-icons/si";
 import { UbuntuDownloadCenter } from "../../components/UbuntuDownloadCenter/UbuntuDownloadCenter";
+import { ProjectIssuesModal } from "../../components/HighlightedTickets/HighlightedTickets";
 
 // Detect Client Operating System with specific Ubuntu recognition
 export const detectClientOS = () => {
@@ -114,6 +116,15 @@ export const Products = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeProduct, setActiveProduct] = useState(null);
   const [modalTab, setModalTab] = useState("overview"); // "overview" | "downloads" | "architecture"
+  const [issuesModalProduct, setIssuesModalProduct] = useState(null);
+
+  const resolveTicketSource = (product) => {
+    if (!product) return "Go-Seek";
+    if (product.ticketSource) return product.ticketSource;
+    const title = (product.title || "").toLowerCase();
+    if (title.includes("go seek") || title.includes("go-seek")) return "Go-Seek";
+    return product.title || "Go-Seek";
+  };
 
   const [detectedOS, setDetectedOS] = useState(() => detectClientOS());
 
@@ -365,6 +376,21 @@ export const Products = () => {
                       >
                         <FiGithub />
                       </a>
+
+                      <button
+                        type="button"
+                        className="product-btn-download"
+                        style={{
+                          background: "rgba(245, 158, 11, 0.16)",
+                          color: "#f59e0b",
+                          border: "1px solid rgba(245, 158, 11, 0.45)",
+                        }}
+                        onClick={() => setIssuesModalProduct(product)}
+                        title={`View ${product.title} Top Issues & Resolved Versions`}
+                      >
+                        <FiAlertTriangle className="me-1" />
+                        Issues
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -585,6 +611,15 @@ export const Products = () => {
                       <FiGithub className="me-1" />
                       {t("view_code")}
                     </a>
+                    <button
+                      type="button"
+                      className="modal-action-btn secondary"
+                      style={{ color: "#f59e0b", borderColor: "rgba(245, 158, 11, 0.5)" }}
+                      onClick={() => setIssuesModalProduct(activeProduct)}
+                    >
+                      <FiAlertTriangle className="me-1" />
+                      Issues
+                    </button>
                   </div>
 
                   {activeProduct.link && activeProduct.link !== "#" && (
@@ -603,6 +638,14 @@ export const Products = () => {
             </div>
           </Modal>
         )}
+
+        {/* Project Top Issues & Resolved Version Modal */}
+        <ProjectIssuesModal
+          show={!!issuesModalProduct}
+          onHide={() => setIssuesModalProduct(null)}
+          projectName={issuesModalProduct?.title || "Go-Seek"}
+          source={resolveTicketSource(issuesModalProduct)}
+        />
       </Container>
     </HelmetProvider>
   );

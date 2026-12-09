@@ -168,6 +168,7 @@ const contactConfig = {
     adminDashboardEndpoint: `${BACKEND_BASE_URL}/api/admin/dashboard`,
     adminTestNotificationEndpoint: `${BACKEND_BASE_URL}/api/admin/notifications/test`,
     adminAuthOverviewEndpoint: `${AUTH_BASE_URL}/api/auth/admin/overview`,
+    chatBaseEndpoint: `${BACKEND_BASE_URL}/api/chat`,
 };
 
 const socialprofils = {

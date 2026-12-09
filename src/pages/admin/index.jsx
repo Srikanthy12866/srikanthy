@@ -19,9 +19,13 @@ import {
   FiClock,
   FiSend,
   FiServer,
+  FiMessageCircle,
+  FiCheck,
+  FiTrash2,
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
 import { authService } from "../../utils/authService";
+import { EncryptedChatPanel } from "../chat";
 import "./style.css";
 
 const formatTimestamp = (val) => {
@@ -58,7 +62,10 @@ export const AdminDashboard = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusDrafts, setStatusDrafts] = useState({});
   const [highlightLabelDrafts, setHighlightLabelDrafts] = useState({});
+  const [versionDrafts, setVersionDrafts] = useState({});
   const [busyTicketId, setBusyTicketId] = useState(null);
+  const [busyContactId, setBusyContactId] = useState(null);
+  const [chatTargetEmail, setChatTargetEmail] = useState("");
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
   useEffect(() => {
@@ -98,12 +105,15 @@ export const AdminDashboard = () => {
         setTickets(safeList);
         const sDrafts = {};
         const hDrafts = {};
+        const vDrafts = {};
         safeList.forEach((t) => {
           sDrafts[t.id] = t.status || "OPEN";
           hDrafts[t.id] = t.highlightLabel || "TOP_ISSUE";
+          vDrafts[t.id] = t.resolvedVersion || "";
         });
         setStatusDrafts(sDrafts);
         setHighlightLabelDrafts(hDrafts);
+        setVersionDrafts(vDrafts);
       }
       if (contactsRes.ok) {
         const cList = await contactsRes.json();
@@ -169,13 +179,22 @@ export const AdminDashboard = () => {
       const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${ticketId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({
+          status: nextStatus,
+          resolvedVersion: versionDrafts[ticketId] ?? "",
+        }),
       });
       const updated = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(updated.message || updated.error || "Failed to update ticket status.");
       }
-      setTickets((prev) => prev.map((t) => (t.id === ticketId ? { ...t, status: updated.status } : t)));
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticketId
+            ? { ...t, status: updated.status, resolvedVersion: updated.resolvedVersion }
+            : t
+        )
+      );
       setBanner({
         show: true,
         variant: "success",
@@ -199,6 +218,7 @@ export const AdminDashboard = () => {
         body: JSON.stringify({
           highlighted: nextHighlighted,
           highlightLabel: label,
+          resolvedVersion: versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? "",
         }),
       });
       const updated = await res.json().catch(() => ({}));
@@ -213,6 +233,7 @@ export const AdminDashboard = () => {
                 highlighted: updated.highlighted,
                 highlightLabel: updated.highlightLabel,
                 highlightedAt: updated.highlightedAt,
+                resolvedVersion: updated.resolvedVersion,
               }
             : t
         )
@@ -256,6 +277,61 @@ export const AdminDashboard = () => {
       setBanner({ show: true, variant: "danger", message: err.message || "Test email request failed." });
     } finally {
       setSendingTestEmail(false);
+    }
+  };
+
+  const handleAcceptContact = async (msg) => {
+    setBusyContactId(msg.id);
+    try {
+      const res = await authService.authorizedFetch(`${contactConfig.apiEndpoint}/${msg.id}/accept`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || data.error || "Failed to accept inquiry.");
+      }
+      setContacts((prev) =>
+        prev.map((c) => (c.id === msg.id ? { ...c, ...(data.contact || {}), status: "ACCEPTED" } : c))
+      );
+      const credNote = data.userCreated
+        ? "New user account created and login credentials shared in the acceptance email."
+        : "User already exists — proposal accepted email sent WITHOUT sharing credentials.";
+      setBanner({
+        show: true,
+        variant: "success",
+        message: `Accepted inquiry from ${msg.name} (${msg.email}). ${credNote}`,
+      });
+      loadAllAdminData();
+    } catch (err) {
+      setBanner({ show: true, variant: "danger", message: err.message || "Error accepting inquiry." });
+    } finally {
+      setBusyContactId(null);
+    }
+  };
+
+  const handleRejectContact = async (msg) => {
+    if (!window.confirm(`Send a polite rejection email to ${msg.email} and remove this inquiry?`)) {
+      return;
+    }
+    setBusyContactId(msg.id);
+    try {
+      const res = await authService.authorizedFetch(`${contactConfig.apiEndpoint}/${msg.id}/reject`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || data.error || "Failed to remove inquiry.");
+      }
+      setContacts((prev) => prev.filter((c) => c.id !== msg.id));
+      setBanner({
+        show: true,
+        variant: "info",
+        message: `Removed inquiry from ${msg.name} (${msg.email}) and dispatched a polite rejection email.`,
+      });
+    } catch (err) {
+      setBanner({ show: true, variant: "danger", message: err.message || "Error removing inquiry." });
+    } finally {
+      setBusyContactId(null);
     }
   };
 
@@ -443,6 +519,13 @@ export const AdminDashboard = () => {
           >
             <FiMail /> Contact Inquiries
             <span className="admin-tab-count">{contacts.length}</span>
+          </button>
+          <button
+            type="button"
+            className={`admin-tab-btn ${activeTab === "chat" ? "active" : ""}`}
+            onClick={() => setActiveTab("chat")}
+          >
+            <FiMessageCircle /> Encrypted Chat
           </button>
         </div>
 
@@ -724,6 +807,9 @@ export const AdminDashboard = () => {
                             {ticket.highlightLabel === "TOP_NOTED" ? "★ TOP NOTED" : "★ TOP ISSUE"}
                           </Badge>
                         )}
+                        {ticket.resolvedVersion && (
+                          <Badge bg="success">Resolved in {ticket.resolvedVersion}</Badge>
+                        )}
                       </div>
                       <Badge bg={ticket.status === "RESOLVED" || ticket.status === "CLOSED" ? "success" : "primary"}>
                         {ticket.status || "OPEN"}
@@ -768,7 +854,18 @@ export const AdminDashboard = () => {
                           {ticket.highlighted ? "Unhighlight" : "Highlight for All Users"}
                         </Button>
 
-                        {/* Status Controls */}
+                        {/* Status & Resolved Version Controls */}
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          style={{ width: "120px" }}
+                          placeholder="Resolved ver"
+                          value={versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? ""}
+                          onChange={(e) =>
+                            setVersionDrafts((prev) => ({ ...prev, [ticket.id]: e.target.value }))
+                          }
+                          aria-label={`Resolved version for ${ticket.ticketCode}`}
+                        />
                         <select
                           className="form-select form-select-sm"
                           style={{ width: "auto" }}
@@ -788,7 +885,9 @@ export const AdminDashboard = () => {
                           variant="primary"
                           disabled={
                             busyTicketId === ticket.id ||
-                            (statusDrafts[ticket.id] || ticket.status) === ticket.status
+                            ((statusDrafts[ticket.id] || ticket.status) === ticket.status &&
+                              (versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? "") ===
+                                (ticket.resolvedVersion ?? ""))
                           }
                           onClick={() => handleUpdateStatus(ticket.id)}
                         >
@@ -918,32 +1017,94 @@ export const AdminDashboard = () => {
         )}
 
         {/* ============================================================
-            TAB 4: CONTACT INQUIRIES
+            TAB 4: CONTACT INQUIRIES (ADD / REMOVE ACTIONS)
         ============================================================ */}
         {activeTab === "contacts" && (
           <div className="admin-panel">
-            <h5 className="admin-panel-title mb-3">
-              <FiMail /> Portfolio Contact Messages ({contacts.length})
-            </h5>
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h5 className="admin-panel-title mb-1">
+                  <FiMail /> Portfolio Contact Inquiries ({contacts.length})
+                </h5>
+                <p className="text-muted small mb-0">
+                  <strong>Add</strong> accepts the proposal (creates an account &amp; emails credentials only if the user does not already exist) and opens an encrypted chat. <strong>Remove</strong> sends a polite rejection email and removes the inquiry.
+                </p>
+              </div>
+            </div>
             {contacts.length === 0 ? (
               <div className="text-center py-4 text-muted">No contact inquiries recorded yet.</div>
             ) : (
               <div className="d-flex flex-column gap-3">
-                {contacts.map((msg) => (
-                  <div key={msg.id} className="admin-ticket-item">
-                    <div className="d-flex justify-content-between flex-wrap gap-2 mb-1">
-                      <strong>{msg.subject || "Portfolio Inquiry"}</strong>
-                      <span className="small text-muted">{formatTimestamp(msg.createdAt)}</span>
+                {contacts.map((msg) => {
+                  const status = (msg.status || "PENDING").toUpperCase();
+                  const isAccepted = status === "ACCEPTED";
+                  return (
+                    <div key={msg.id} className="admin-ticket-item">
+                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                        <div className="d-flex align-items-center gap-2 flex-wrap">
+                          <strong>{msg.subject || "Portfolio Inquiry"}</strong>
+                          <Badge bg={isAccepted ? "success" : "warning"} text={isAccepted ? undefined : "dark"}>
+                            {status}
+                          </Badge>
+                          {msg.userCreated && (
+                            <Badge bg="info" text="dark">Account Provisioned</Badge>
+                          )}
+                        </div>
+                        <span className="small text-muted">{formatTimestamp(msg.createdAt)}</span>
+                      </div>
+                      <div className="small text-muted mb-2">
+                        From: <strong>{msg.name}</strong> ({msg.email})
+                      </div>
+                      <p className="small mb-3">{msg.message}</p>
+
+                      <div className="d-flex flex-wrap align-items-center justify-content-end gap-2 pt-2 border-top">
+                        {isAccepted && (
+                          <Button
+                            size="sm"
+                            variant="outline-primary"
+                            onClick={() => {
+                              setChatTargetEmail(msg.email);
+                              setActiveTab("chat");
+                            }}
+                          >
+                            <FiMessageCircle className="me-1" /> Open Encrypted Chat
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant={isAccepted ? "outline-success" : "success"}
+                          disabled={busyContactId === msg.id || isAccepted}
+                          onClick={() => handleAcceptContact(msg)}
+                        >
+                          <FiCheck className="me-1" />
+                          {busyContactId === msg.id
+                            ? "Processing…"
+                            : isAccepted
+                            ? "Added / Accepted"
+                            : "Add (Accept Proposal)"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline-danger"
+                          disabled={busyContactId === msg.id}
+                          onClick={() => handleRejectContact(msg)}
+                        >
+                          <FiTrash2 className="me-1" /> Remove (Reject)
+                        </Button>
+                      </div>
                     </div>
-                    <div className="small text-muted mb-2">
-                      From: <strong>{msg.name}</strong> ({msg.email})
-                    </div>
-                    <p className="small mb-0">{msg.message}</p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
+        )}
+
+        {/* ============================================================
+            TAB 5: ENCRYPTED CHAT INBOX
+        ============================================================ */}
+        {activeTab === "chat" && (
+          <EncryptedChatPanel embedded initialParticipantEmail={chatTargetEmail} />
         )}
       </Container>
     </HelmetProvider>
