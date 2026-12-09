@@ -157,10 +157,13 @@ const contactConfig = {
     YOUR_EMAIL: "srikanthy12866@gmail.com",
     description: "Feel free to reach out for collaborations, architecture discussions, or enterprise projects. Powered directly by our secure Spring Boot backend microservice.",
     backendBaseUrl: BACKEND_BASE_URL,
+    authBaseUrl: AUTH_BASE_URL,
     authEndpoint: `${AUTH_BASE_URL}/api/auth/login`,
+    authRegisterEndpoint: `${AUTH_BASE_URL}/api/auth/register`,
     apiEndpoint: `${BACKEND_BASE_URL}/api/contact`,
     ticketEndpoint: `${BACKEND_BASE_URL}/api/tickets`,
     myTicketsEndpoint: `${BACKEND_BASE_URL}/api/tickets/my`,
+    adminTicketsEndpoint: `${BACKEND_BASE_URL}/api/tickets/admin/all`,
 };
 
 const socialprofils = {

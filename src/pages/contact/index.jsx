@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import "./style.css";
 import { Link } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { meta, contactConfig } from "../../content_option";
+import { authService } from "../../utils/authService";
 import { Container, Row, Col, Alert, Modal, Button } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import {
@@ -21,12 +22,19 @@ import {
   FiTag,
   FiUser,
   FiClock,
+  FiShield,
 } from "react-icons/fi";
 
 export const ContactUs = () => {
   const { t } = useTranslation();
   // Tabs: "contact" | "collab" | "ticket" | "registry"
   const [activeTab, setActiveTab] = useState("contact");
+
+  // Centralized Auth Session State
+  const [authSession, setAuthSession] = useState(() => authService.getSession());
+  const isAuthenticated = authSession.isAuthenticated;
+  const isAdmin = authSession.isAdmin;
+  const currentUser = authSession.user;
 
   // Direct Contact State
   const [contactData, setContactData] = useState({
@@ -52,23 +60,27 @@ export const ContactUs = () => {
     appSource: "Go-Seek",
     title: "",
     description: "",
-    userName: "",
-    userEmail: "",
+    userName: currentUser?.name || "",
+    userEmail: currentUser?.email || "",
     priority: "MEDIUM",
   });
 
   // Ticket Registry / Status Management State
-  const [searchEmail, setSearchEmail] = useState("srikanthy12866@gmail.com");
+  // viewScope: "all" (admin default) | "my" (user raised tickets)
+  const [viewScope, setViewScope] = useState(() => (authService.getSession().isAdmin ? "all" : "my"));
+  const [filterSource, setFilterSource] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [ticketsList, setTicketsList] = useState([]);
   const [loadingTickets, setLoadingTickets] = useState(false);
   const [updatingTicketId, setUpdatingTicketId] = useState(null);
   const [ticketStatusDrafts, setTicketStatusDrafts] = useState({});
 
-  // Auth State for Status Modification
-  const [authToken, setAuthToken] = useState(() => sessionStorage.getItem("admin_auth_token") || "");
-  const [authEmail, setAuthEmail] = useState(() => sessionStorage.getItem("admin_auth_email") || "");
+  // Login / Register Modal State
   const [showLoginModal, setShowLoginModal] = useState(false);
-  const [loginCreds, setLoginCreds] = useState({ email: "srikanthy12866@gmail.com", password: "", secretKey: "" });
+  const [authMode, setAuthMode] = useState("login"); // "login" | "register"
+  const [authForm, setAuthForm] = useState({ name: "", email: "", password: "", confirmPassword: "" });
+  const [authSubmitting, setAuthSubmitting] = useState(false);
   const [loginError, setLoginError] = useState("");
 
   const [loading, setLoading] = useState(false);
@@ -78,6 +90,27 @@ export const ContactUs = () => {
     message: "",
     ticketCode: null,
   });
+
+  // Subscribe to authService and verify active session on mount
+  useEffect(() => {
+    const unsubscribe = authService.subscribe((session) => {
+      setAuthSession(session);
+      if (session.isAdmin) {
+        setViewScope("all");
+      } else {
+        setViewScope("my");
+      }
+      if (session.user) {
+        setTicketData((prev) => ({
+          ...prev,
+          userName: prev.userName || session.user.name || "",
+          userEmail: session.user.email || prev.userEmail,
+        }));
+      }
+    });
+    authService.verifySession();
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
@@ -91,39 +124,49 @@ export const ContactUs = () => {
     }
   }, []);
 
-  // Fetch tickets whenever registry tab is active or auth token changes
-  useEffect(() => {
-    if (activeTab === "registry") {
-      fetchTickets();
+  const fetchTickets = useCallback(async () => {
+    const session = authService.getSession();
+    if (!session.isAuthenticated) {
+      setTicketsList([]);
+      return;
     }
-  }, [activeTab, authToken]);
 
-  const fetchTickets = async () => {
     setLoadingTickets(true);
     try {
-      let url = `${contactConfig.backendBaseUrl}/api/tickets`;
-      const headers = { "Content-Type": "application/json" };
+      const effectiveScope = session.isAdmin && viewScope === "all" ? "all" : "my";
+      const baseEndpoint =
+        effectiveScope === "all"
+          ? contactConfig.adminTicketsEndpoint
+          : contactConfig.myTicketsEndpoint;
 
-      if (authToken) {
-        headers["Authorization"] = `Bearer ${authToken}`;
-      } else if (searchEmail.trim()) {
-        url = `${contactConfig.backendBaseUrl}/api/tickets/my?email=${encodeURIComponent(searchEmail.trim())}`;
+      const params = new URLSearchParams();
+      if (filterSource) params.set("source", filterSource);
+      if (filterStatus) params.set("status", filterStatus);
+      if (effectiveScope === "all" && searchQuery.trim()) {
+        params.set("email", searchQuery.trim());
       }
+      const queryString = params.toString();
+      const url = queryString ? `${baseEndpoint}?${queryString}` : baseEndpoint;
 
-      const res = await fetch(url, { headers });
+      const res = await authService.authorizedFetch(url, { method: "GET" });
+      if (res.status === 401) {
+        authService.clearSession();
+        setTicketsList([]);
+        setShowLoginModal(true);
+        throw new Error("Your session has expired. Please sign in again.");
+      }
+      if (res.status === 403) {
+        throw new Error("Access denied. Administrator role is required to view all tickets.");
+      }
       if (!res.ok) {
-        if (!authToken && searchEmail.trim()) {
-          // Fallback to public tracking if endpoint returned error
-          setTicketsList([]);
-          return;
-        }
-        throw new Error("Unable to retrieve tickets.");
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.message || errBody.error || "Unable to retrieve tickets.");
       }
+
       const data = await res.json();
       const list = Array.isArray(data) ? data : [];
       setTicketsList(list);
 
-      // Initialize drafts
       const initialDrafts = {};
       list.forEach((t) => {
         initialDrafts[t.id] = t.status || "OPEN";
@@ -139,10 +182,19 @@ export const ContactUs = () => {
     } finally {
       setLoadingTickets(false);
     }
-  };
+  }, [viewScope, filterSource, filterStatus, searchQuery]);
+
+  // Fetch tickets whenever registry tab is active, auth changes, or filters change
+  useEffect(() => {
+    if (activeTab === "registry" && isAuthenticated) {
+      fetchTickets();
+    } else if (!isAuthenticated) {
+      setTicketsList([]);
+    }
+  }, [activeTab, isAuthenticated, fetchTickets]);
 
   const handleStatusChange = async (ticketId) => {
-    if (!authToken) {
+    if (!isAuthenticated || !isAdmin) {
       setShowLoginModal(true);
       return;
     }
@@ -152,26 +204,28 @@ export const ContactUs = () => {
 
     setUpdatingTicketId(ticketId);
     try {
-      const res = await fetch(`${contactConfig.backendBaseUrl}/api/tickets/${ticketId}/status`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify({ status: newStatus }),
-      });
+      const res = await authService.authorizedFetch(
+        `${contactConfig.backendBaseUrl}/api/tickets/${ticketId}/status`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: newStatus }),
+        }
+      );
 
-      const updated = await res.json();
+      const updated = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(updated.message || updated.error || "Failed to update ticket status");
+        throw new Error(updated.message || updated.error || "Failed to update ticket status.");
       }
 
-      setTicketsList((prev) => prev.map((t) => (t.id === ticketId ? { ...t, status: updated.status } : t)));
+      setTicketsList((prev) =>
+        prev.map((t) => (t.id === ticketId ? { ...t, status: updated.status } : t))
+      );
 
       setAlert({
         show: true,
         variant: "success",
-        message: `Ticket ${updated.ticketCode || ticketId} status successfully updated to ${updated.status}.`,
+        message: `Ticket ${updated.ticketCode || ticketId} status updated to ${updated.status}.`,
         ticketCode: null,
       });
     } catch (err) {
@@ -186,71 +240,62 @@ export const ContactUs = () => {
     }
   };
 
-  const handleLoginSubmit = async (e) => {
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setLoginError("");
 
-    // Option 1: Master Secret Key
-    if (loginCreds.secretKey.trim()) {
-      const key = loginCreds.secretKey.trim();
-      setAuthToken(key);
-      setAuthEmail("srikanthy12866@gmail.com");
-      sessionStorage.setItem("admin_auth_token", key);
-      sessionStorage.setItem("admin_auth_email", "srikanthy12866@gmail.com");
-      setShowLoginModal(false);
-      setAlert({
-        show: true,
-        variant: "success",
-        message: "Authenticated successfully with Master Admin Key. You can now update ticket statuses.",
-        ticketCode: null,
-      });
+    const trimmedEmail = authForm.email.trim();
+    if (!trimmedEmail || !authForm.password) {
+      setLoginError("Please provide both your email address and password.");
       return;
     }
 
-    // Option 2: Account Login via auth-service
-    if (!loginCreds.email.trim() || !loginCreds.password) {
-      setLoginError("Please provide your email & password, or enter the Master Admin Key.");
-      return;
-    }
-
-    try {
-      const res = await fetch(contactConfig.authEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginCreds.email.trim(), password: loginCreds.password }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || data.error || "Login failed. Invalid credentials.");
+    if (authMode === "register") {
+      if (!authForm.name.trim()) {
+        setLoginError("Please enter your full name.");
+        return;
       }
+      if (authForm.password.length < 8) {
+        setLoginError("Password must be at least 8 characters long.");
+        return;
+      }
+      if (authForm.password !== authForm.confirmPassword) {
+        setLoginError("Passwords do not match.");
+        return;
+      }
+    }
 
-      const token = data.token || data.accessToken;
-      setAuthToken(token);
-      setAuthEmail(data.email || loginCreds.email);
-      sessionStorage.setItem("admin_auth_token", token);
-      sessionStorage.setItem("admin_auth_email", data.email || loginCreds.email);
+    setAuthSubmitting(true);
+    try {
+      const session =
+        authMode === "register"
+          ? await authService.register(authForm.name, trimmedEmail, authForm.password)
+          : await authService.login(trimmedEmail, authForm.password);
+
       setShowLoginModal(false);
+      setAuthForm({ name: "", email: "", password: "", confirmPassword: "" });
       setAlert({
         show: true,
         variant: "success",
-        message: `Signed in as ${data.email || loginCreds.email}. Administrative controls unlocked.`,
+        message: session.isAdmin
+          ? `Signed in as Administrator (${session.user.email}). Full ticket registry and status controls unlocked.`
+          : `Signed in as ${session.user.name} (${session.user.email}). You can now view all tickets you raised.`,
         ticketCode: null,
       });
     } catch (err) {
-      setLoginError(err.message || "Failed to authenticate.");
+      setLoginError(err.message || "Authentication failed. Please check your credentials.");
+    } finally {
+      setAuthSubmitting(false);
     }
   };
 
-  const handleLogout = () => {
-    setAuthToken("");
-    setAuthEmail("");
-    sessionStorage.removeItem("admin_auth_token");
-    sessionStorage.removeItem("admin_auth_email");
+  const handleLogout = async () => {
+    await authService.logout();
+    setTicketsList([]);
     setAlert({
       show: true,
       variant: "info",
-      message: "Signed out of backend administration session.",
+      message: "Signed out securely and revoked session tokens.",
       ticketCode: null,
     });
   };
@@ -369,31 +414,38 @@ ${collabData.proposal}
     setAlert({ show: false, variant: "success", message: "", ticketCode: null });
 
     try {
-      const response = await fetch(contactConfig.ticketEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(ticketData),
-      });
+      const response = isAuthenticated
+        ? await authService.authorizedFetch(contactConfig.ticketEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(ticketData),
+          })
+        : await fetch(contactConfig.ticketEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(ticketData),
+          });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.error || "Failed to create issue ticket.");
+        throw new Error(data.message || data.error || "Failed to create issue ticket.");
       }
 
       setAlert({
         show: true,
         variant: "success",
-        message: `Issue ticket logged successfully! You can track it under the 'Ticket Registry' tab.`,
+        message: isAuthenticated
+          ? `Issue ticket logged successfully! View it anytime under 'My Tickets & Status'.`
+          : `Issue ticket logged successfully! Sign in with ${ticketData.userEmail} under 'My Tickets & Status' to view all your raised tickets.`,
         ticketCode: data.ticketCode,
       });
 
-      setSearchEmail(ticketData.userEmail);
       setTicketData({
         appSource: "Go-Seek",
         title: "",
         description: "",
-        userName: "",
-        userEmail: "",
+        userName: currentUser?.name || "",
+        userEmail: currentUser?.email || "",
         priority: "MEDIUM",
       });
     } catch (err) {
@@ -497,8 +549,12 @@ ${collabData.proposal}
             onClick={() => { setActiveTab("registry"); setAlert({ show: false }); }}
           >
             <FiList className="me-2" />
-            <span>My Tickets &amp; Status</span>
-            {authToken && <span className="badge bg-success ms-2">Admin</span>}
+            <span>{isAdmin ? "All Tickets & Status" : "My Tickets & Status"}</span>
+            {isAuthenticated && (
+              <span className={`badge ${isAdmin ? "bg-success" : "bg-primary"} ms-2`}>
+                {isAdmin ? "Admin" : "User"}
+              </span>
+            )}
           </button>
         </div>
 
@@ -566,24 +622,30 @@ ${collabData.proposal}
                 <div className="admin-status-pill p-3 mt-3 rounded-3">
                   <div className="d-flex align-items-center justify-content-between">
                     <span className="small text-muted d-flex align-items-center gap-1">
-                      {authToken ? <FiUnlock className="text-success" /> : <FiLock className="text-muted" />}
-                      Session:
+                      {isAuthenticated ? <FiUnlock className="text-success" /> : <FiLock className="text-muted" />}
+                      Account:
                     </span>
-                    {authToken ? (
-                      <span className="badge bg-success">Authenticated Admin</span>
+                    {isAuthenticated ? (
+                      <span className={`badge ${isAdmin ? "bg-success" : "bg-primary"}`}>
+                        {isAdmin ? "Administrator" : "Authenticated User"}
+                      </span>
                     ) : (
                       <button
                         className="btn btn-sm btn-outline-primary py-0 px-2"
-                        onClick={() => setShowLoginModal(true)}
+                        onClick={() => {
+                          setAuthMode("login");
+                          setLoginError("");
+                          setShowLoginModal(true);
+                        }}
                       >
-                        Sign In
+                        Sign In / Register
                       </button>
                     )}
                   </div>
-                  {authToken && (
+                  {isAuthenticated && currentUser && (
                     <div className="mt-2 d-flex align-items-center justify-content-between">
-                      <span className="small text-truncate" style={{ maxWidth: "160px" }}>
-                        {authEmail || "Admin Session"}
+                      <span className="small text-truncate" style={{ maxWidth: "180px" }} title={currentUser.email}>
+                        {currentUser.email}
                       </span>
                       <button className="btn btn-sm btn-link text-danger p-0 text-decoration-none" onClick={handleLogout}>
                         Sign Out
@@ -888,21 +950,37 @@ ${collabData.proposal}
               <div className="registry-wrap p-4 rounded-3">
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
                   <div>
-                    <h4 className="mb-1">Ticket Registry &amp; Lifecycle Status</h4>
+                    <h4 className="mb-1">
+                      {isAdmin && viewScope === "all"
+                        ? "All Raised Tickets (Admin Console)"
+                        : "My Raised Tickets & Lifecycle Status"}
+                    </h4>
                     <p className="text-muted small mb-0">
-                      {authToken
-                        ? `Logged in as Administrator (${authEmail}). You have permissions to update ticket status.`
-                        : `Viewing tickets highlighted by: ${searchEmail || "all"}. Sign in to modify ticket status.`}
+                      {!isAuthenticated
+                        ? "Sign in with your account to view tickets you raised, or sign in as Administrator to manage all tickets."
+                        : isAdmin
+                        ? `Signed in as Administrator (${currentUser?.email}). Viewing ${viewScope === "all" ? "all tickets across users" : "your own raised tickets"}.`
+                        : `Signed in as ${currentUser?.name} (${currentUser?.email}). Showing all tickets raised from your account.`}
                     </p>
                   </div>
 
-                  <div className="d-flex align-items-center gap-2">
-                    <Button variant="outline-secondary" size="sm" onClick={fetchTickets} disabled={loadingTickets}>
-                      <FiRefreshCw className={loadingTickets ? "spin-icon" : ""} /> Refresh
-                    </Button>
-                    {!authToken ? (
-                      <Button variant="primary" size="sm" onClick={() => setShowLoginModal(true)}>
-                        <FiLock className="me-1" /> Admin Sign In
+                  <div className="d-flex align-items-center gap-2 flex-wrap">
+                    {isAuthenticated && (
+                      <Button variant="outline-secondary" size="sm" onClick={fetchTickets} disabled={loadingTickets}>
+                        <FiRefreshCw className={loadingTickets ? "spin-icon" : ""} /> Refresh
+                      </Button>
+                    )}
+                    {!isAuthenticated ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          setAuthMode("login");
+                          setLoginError("");
+                          setShowLoginModal(true);
+                        }}
+                      >
+                        <FiLock className="me-1" /> Sign In / Register
                       </Button>
                     ) : (
                       <Button variant="outline-danger" size="sm" onClick={handleLogout}>
@@ -912,179 +990,310 @@ ${collabData.proposal}
                   </div>
                 </div>
 
-                {/* Email Filter Bar for Unauthenticated Users */}
-                {!authToken && (
-                  <div className="search-filter-box p-3 rounded-3 mb-4">
-                    <div className="row g-2 align-items-center">
-                      <div className="col-sm-8">
-                        <input
-                          type="email"
-                          className="form-control form-control-sm"
-                          placeholder="Filter by reporter email (e.g. srikanthy12866@gmail.com)"
-                          value={searchEmail}
-                          onChange={(e) => setSearchEmail(e.target.value)}
-                        />
-                      </div>
-                      <div className="col-sm-4">
-                        <button className="btn btn-sm btn-outline-primary w-100" onClick={fetchTickets} disabled={loadingTickets}>
-                          Filter My Tickets
-                        </button>
-                      </div>
+                {/* Unauthenticated Prompt */}
+                {!isAuthenticated ? (
+                  <div className="text-center py-5 border rounded-3 p-4">
+                    <FiShield className="fs-1 mb-3 text-primary" />
+                    <h5>Authentication Required</h5>
+                    <p className="text-muted small mb-4 mx-auto" style={{ maxWidth: "460px" }}>
+                      Tickets are protected by JWT role-based access control. Sign in to view the tickets you raised, or sign in with an Administrator account to view and manage all tickets across Go-Seek and the Portfolio.
+                    </p>
+                    <div className="d-flex justify-content-center gap-2 flex-wrap">
+                      <Button
+                        variant="primary"
+                        onClick={() => {
+                          setAuthMode("login");
+                          setLoginError("");
+                          setShowLoginModal(true);
+                        }}
+                      >
+                        <FiLock className="me-1" /> Sign In
+                      </Button>
+                      <Button
+                        variant="outline-primary"
+                        onClick={() => {
+                          setAuthMode("register");
+                          setLoginError("");
+                          setShowLoginModal(true);
+                        }}
+                      >
+                        Create Account
+                      </Button>
                     </div>
                   </div>
-                )}
-
-                {/* Tickets List */}
-                {loadingTickets ? (
-                  <div className="text-center py-5 text-muted">
-                    <FiRefreshCw className="spin-icon fs-3 mb-2" />
-                    <div>Loading ticket records from cloud datastore…</div>
-                  </div>
-                ) : ticketsList.length === 0 ? (
-                  <div className="text-center py-5 text-muted border rounded-3 p-4">
-                    <FiTag className="fs-1 mb-2 text-secondary" />
-                    <h5>No Tickets Found</h5>
-                    <p className="small mb-0">
-                      {authToken
-                        ? "No tickets currently registered in the database."
-                        : `No tickets found matching "${searchEmail}". Try logging in or submit a new ticket.`}
-                    </p>
-                  </div>
                 ) : (
-                  <div className="tickets-grid d-flex flex-column gap-3">
-                    {ticketsList.map((ticket) => (
-                      <div key={ticket.id} className="ticket-record-card p-3 rounded-3">
-                        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                          <div className="d-flex align-items-center gap-2">
-                            <span className="ticket-code-badge font-monospace">{ticket.ticketCode}</span>
-                            <span className="badge bg-secondary">{ticket.appSource || "Go-Seek"}</span>
-                            <span className={`badge ${getPriorityBadgeClass(ticket.priority)}`}>
-                              {ticket.priority || "MEDIUM"}
-                            </span>
+                  <>
+                    {/* Admin Scope Switcher & Filters */}
+                    <div className="search-filter-box p-3 rounded-3 mb-4">
+                      {isAdmin && (
+                        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                          <div className="btn-group btn-group-sm" role="group" aria-label="Ticket view scope">
+                            <button
+                              type="button"
+                              className={`btn ${viewScope === "all" ? "btn-primary" : "btn-outline-primary"}`}
+                              onClick={() => setViewScope("all")}
+                            >
+                              All Tickets (Admin)
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn ${viewScope === "my" ? "btn-primary" : "btn-outline-primary"}`}
+                              onClick={() => setViewScope("my")}
+                            >
+                              My Raised Tickets
+                            </button>
                           </div>
-                          <span className={`badge ${getStatusBadgeClass(ticket.status)} fs-7 px-3 py-1`}>
-                            ● {ticket.status || "OPEN"}
+                          <span className="badge bg-success-subtle text-success border border-success-subtle">
+                            {ticketsList.length} {ticketsList.length === 1 ? "ticket" : "tickets"} found
                           </span>
                         </div>
+                      )}
 
-                        <h5 className="ticket-record-title mb-1">{ticket.title}</h5>
-                        <p className="ticket-record-desc text-muted small mb-2">{ticket.description}</p>
-
-                        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
-                          <div className="small text-muted d-flex align-items-center gap-3">
-                            <span className="d-inline-flex align-items-center gap-1">
-                              <FiUser size={13} /> {ticket.userName || "Reporter"} ({ticket.userEmail})
-                            </span>
-                            {ticket.createdAt && (
-                              <span className="d-inline-flex align-items-center gap-1">
-                                <FiClock size={13} /> {new Date(ticket.createdAt).toLocaleDateString()}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Lifecycle Status Modification Option */}
-                          {authToken ? (
-                            <div className="status-updater-control d-flex align-items-center gap-2">
-                              <label className="small text-muted mb-0 fw-semibold">Status:</label>
-                              <select
-                                className="form-select form-select-sm py-1 px-2 status-select"
-                                value={ticketStatusDrafts[ticket.id] || ticket.status || "OPEN"}
-                                onChange={(e) =>
-                                  setTicketStatusDrafts({
-                                    ...ticketStatusDrafts,
-                                    [ticket.id]: e.target.value,
-                                  })
-                                }
-                              >
-                                <option value="OPEN">OPEN</option>
-                                <option value="IN_PROGRESS">IN_PROGRESS</option>
-                                <option value="RESOLVED">RESOLVED</option>
-                                <option value="CLOSED">CLOSED</option>
-                              </select>
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                className="py-1 px-2"
-                                disabled={
-                                  updatingTicketId === ticket.id ||
-                                  (ticketStatusDrafts[ticket.id] || ticket.status) === ticket.status
-                                }
-                                onClick={() => handleStatusChange(ticket.id)}
-                              >
-                                {updatingTicketId === ticket.id ? "Saving…" : "Update"}
-                              </Button>
-                            </div>
-                          ) : (
-                            <div className="small text-muted fst-italic">
-                              Status: <strong>{ticket.status || "OPEN"}</strong>
-                            </div>
-                          )}
+                      <div className="row g-2 align-items-center">
+                        <div className="col-sm-4">
+                          <select
+                            className="form-select form-select-sm"
+                            value={filterSource}
+                            onChange={(e) => setFilterSource(e.target.value)}
+                            aria-label="Filter by application source"
+                          >
+                            <option value="">All Sources</option>
+                            <option value="Go-Seek">Go-Seek</option>
+                            <option value="Portfolio">Portfolio</option>
+                          </select>
                         </div>
+                        <div className="col-sm-4">
+                          <select
+                            className="form-select form-select-sm"
+                            value={filterStatus}
+                            onChange={(e) => setFilterStatus(e.target.value)}
+                            aria-label="Filter by ticket status"
+                          >
+                            <option value="">All Statuses</option>
+                            <option value="OPEN">OPEN</option>
+                            <option value="IN_PROGRESS">IN_PROGRESS</option>
+                            <option value="RESOLVED">RESOLVED</option>
+                            <option value="CLOSED">CLOSED</option>
+                          </select>
+                        </div>
+                        {isAdmin && viewScope === "all" && (
+                          <div className="col-sm-4">
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              placeholder="Search email, code, or title…"
+                              value={searchQuery}
+                              onChange={(e) => setSearchQuery(e.target.value)}
+                            />
+                          </div>
+                        )}
                       </div>
-                    ))}
-                  </div>
+                    </div>
+
+                    {/* Tickets List */}
+                    {loadingTickets ? (
+                      <div className="text-center py-5 text-muted">
+                        <FiRefreshCw className="spin-icon fs-3 mb-2" />
+                        <div>Loading ticket records…</div>
+                      </div>
+                    ) : ticketsList.length === 0 ? (
+                      <div className="text-center py-5 text-muted border rounded-3 p-4">
+                        <FiTag className="fs-1 mb-2 text-secondary" />
+                        <h5>No Tickets Found</h5>
+                        <p className="small mb-3">
+                          {isAdmin && viewScope === "all"
+                            ? "No tickets match the current filter criteria."
+                            : `No tickets found for ${currentUser?.email}. Submit a ticket under the 'Submit Ticket' tab to track it here.`}
+                        </p>
+                        <Button size="sm" variant="outline-primary" onClick={() => setActiveTab("ticket")}>
+                          Raise New Ticket
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="tickets-grid d-flex flex-column gap-3">
+                        {ticketsList.map((ticket) => (
+                          <div key={ticket.id} className="ticket-record-card p-3 rounded-3">
+                            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                              <div className="d-flex align-items-center gap-2">
+                                <span className="ticket-code-badge font-monospace">{ticket.ticketCode}</span>
+                                <span className="badge bg-secondary">{ticket.appSource || "Go-Seek"}</span>
+                                <span className={`badge ${getPriorityBadgeClass(ticket.priority)}`}>
+                                  {ticket.priority || "MEDIUM"}
+                                </span>
+                              </div>
+                              <span className={`badge ${getStatusBadgeClass(ticket.status)} fs-7 px-3 py-1`}>
+                                ● {ticket.status || "OPEN"}
+                              </span>
+                            </div>
+
+                            <h5 className="ticket-record-title mb-1">{ticket.title}</h5>
+                            <p className="ticket-record-desc text-muted small mb-2">{ticket.description}</p>
+
+                            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+                              <div className="small text-muted d-flex align-items-center gap-3 flex-wrap">
+                                <span className="d-inline-flex align-items-center gap-1">
+                                  <FiUser size={13} /> {ticket.userName || "Reporter"} ({ticket.userEmail})
+                                </span>
+                                {ticket.createdAt && (
+                                  <span className="d-inline-flex align-items-center gap-1">
+                                    <FiClock size={13} /> {new Date(ticket.createdAt).toLocaleString()}
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Lifecycle Status Modification Option (Admin Only) */}
+                              {isAdmin ? (
+                                <div className="status-updater-control d-flex align-items-center gap-2">
+                                  <label className="small text-muted mb-0 fw-semibold">Status:</label>
+                                  <select
+                                    className="form-select form-select-sm py-1 px-2 status-select"
+                                    value={ticketStatusDrafts[ticket.id] || ticket.status || "OPEN"}
+                                    onChange={(e) =>
+                                      setTicketStatusDrafts({
+                                        ...ticketStatusDrafts,
+                                        [ticket.id]: e.target.value,
+                                      })
+                                    }
+                                  >
+                                    <option value="OPEN">OPEN</option>
+                                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                                    <option value="RESOLVED">RESOLVED</option>
+                                    <option value="CLOSED">CLOSED</option>
+                                  </select>
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    className="py-1 px-2"
+                                    disabled={
+                                      updatingTicketId === ticket.id ||
+                                      (ticketStatusDrafts[ticket.id] || ticket.status) === ticket.status
+                                    }
+                                    onClick={() => handleStatusChange(ticket.id)}
+                                  >
+                                    {updatingTicketId === ticket.id ? "Saving…" : "Update"}
+                                  </Button>
+                                </div>
+                              ) : (
+                                <div className="small text-muted fst-italic">
+                                  Status: <strong>{ticket.status || "OPEN"}</strong>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
           </Col>
         </Row>
 
-        {/* Administrative Login Modal */}
+        {/* Secure Account Sign In / Registration Modal */}
         <Modal show={showLoginModal} onHide={() => setShowLoginModal(false)} centered>
           <Modal.Header closeButton>
             <Modal.Title className="fs-5 d-flex align-items-center gap-2">
-              <FiLock className="text-primary" /> Administrator Sign In
+              <FiLock className="text-primary" />{" "}
+              {authMode === "login" ? "Sign In to Go-Seek Account" : "Create Go-Seek Account"}
             </Modal.Title>
           </Modal.Header>
           <Modal.Body>
+            <div className="btn-group w-100 mb-3" role="group">
+              <button
+                type="button"
+                className={`btn btn-sm ${authMode === "login" ? "btn-primary" : "btn-outline-secondary"}`}
+                onClick={() => {
+                  setAuthMode("login");
+                  setLoginError("");
+                }}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${authMode === "register" ? "btn-primary" : "btn-outline-secondary"}`}
+                onClick={() => {
+                  setAuthMode("register");
+                  setLoginError("");
+                }}
+              >
+                Register
+              </button>
+            </div>
+
             <p className="text-muted small mb-3">
-              Authenticate to unlock real-time ticket status updates and full database lifecycle access.
+              {authMode === "login"
+                ? "Sign in to view all tickets you raised. Administrator accounts automatically unlock full ticket management."
+                : "Register an account to raise and track tickets across Go-Seek and the Portfolio."}
             </p>
 
             {loginError && <Alert variant="danger" className="py-2 small">{loginError}</Alert>}
 
-            <form onSubmit={handleLoginSubmit}>
-              <div className="mb-3">
-                <label className="form-label small text-muted">Admin Master Secret Key</label>
-                <input
-                  type="password"
-                  className="form-control form-control-sm"
-                  placeholder="Paste gs-internal-secret-token-..."
-                  value={loginCreds.secretKey}
-                  onChange={(e) => setLoginCreds({ ...loginCreds, secretKey: e.target.value })}
-                />
-                <div className="form-text small">Instant elevation using internal service key.</div>
-              </div>
+            <form onSubmit={handleAuthSubmit}>
+              {authMode === "register" && (
+                <div className="mb-3">
+                  <label className="form-label small text-muted">Full Name *</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    placeholder="Your full name"
+                    value={authForm.name}
+                    onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+                    required
+                  />
+                </div>
+              )}
 
-              <div className="text-center my-2 text-muted small fw-semibold">— OR USER LOGIN —</div>
-
               <div className="mb-3">
-                <label className="form-label small text-muted">Email Address</label>
+                <label className="form-label small text-muted">Email Address *</label>
                 <input
                   type="email"
                   className="form-control form-control-sm"
-                  value={loginCreds.email}
-                  onChange={(e) => setLoginCreds({ ...loginCreds, email: e.target.value })}
+                  placeholder="you@example.com"
+                  value={authForm.email}
+                  onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                  required
                 />
               </div>
 
               <div className="mb-3">
-                <label className="form-label small text-muted">Password</label>
+                <label className="form-label small text-muted">Password *</label>
                 <input
                   type="password"
                   className="form-control form-control-sm"
-                  placeholder="••••••••"
-                  value={loginCreds.password}
-                  onChange={(e) => setLoginCreds({ ...loginCreds, password: e.target.value })}
+                  placeholder={authMode === "register" ? "Minimum 8 characters" : "••••••••"}
+                  value={authForm.password}
+                  onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                  minLength={authMode === "register" ? 8 : undefined}
+                  required
                 />
               </div>
 
+              {authMode === "register" && (
+                <div className="mb-3">
+                  <label className="form-label small text-muted">Confirm Password *</label>
+                  <input
+                    type="password"
+                    className="form-control form-control-sm"
+                    placeholder="Re-enter your password"
+                    value={authForm.confirmPassword}
+                    onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
+                    required
+                  />
+                </div>
+              )}
+
               <div className="d-flex justify-content-end gap-2 mt-4">
-                <Button variant="secondary" size="sm" onClick={() => setShowLoginModal(false)}>
+                <Button variant="secondary" size="sm" onClick={() => setShowLoginModal(false)} disabled={authSubmitting}>
                   Cancel
                 </Button>
-                <Button variant="primary" size="sm" type="submit">
-                  Sign In &amp; Unlock
+                <Button variant="primary" size="sm" type="submit" disabled={authSubmitting}>
+                  {authSubmitting
+                    ? "Authenticating…"
+                    : authMode === "login"
+                    ? "Sign In"
+                    : "Create Account"}
                 </Button>
               </div>
             </form>

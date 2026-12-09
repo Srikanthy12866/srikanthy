@@ -1,0 +1,283 @@
+/**
+ * Centralized Authentication & Session Service for the Portfolio Application.
+ * - Uses auth-service JWT + OAuth 2.0 Refresh Token Rotation
+ * - Single-flight refresh lock prevents concurrent 401s from triggering reuse detection
+ * - Automatic session validation and 401 retry via authorizedFetch()
+ */
+
+const AUTH_BASE_URL =
+  import.meta.env.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com";
+
+const STORAGE_KEYS = {
+  token: "gs_auth_token",
+  refreshToken: "gs_refresh_token",
+  user: "gs_auth_user",
+};
+
+const listeners = new Set();
+let refreshPromise = null;
+
+function readState() {
+  try {
+    const token = sessionStorage.getItem(STORAGE_KEYS.token) || "";
+    const refreshToken = sessionStorage.getItem(STORAGE_KEYS.refreshToken) || "";
+    const rawUser = sessionStorage.getItem(STORAGE_KEYS.user);
+    const user = rawUser ? JSON.parse(rawUser) : null;
+    return { token, refreshToken, user };
+  } catch {
+    return { token: "", refreshToken: "", user: null };
+  }
+}
+
+function writeState({ token, refreshToken, user }) {
+  try {
+    if (token) sessionStorage.setItem(STORAGE_KEYS.token, token);
+    else sessionStorage.removeItem(STORAGE_KEYS.token);
+
+    if (refreshToken) sessionStorage.setItem(STORAGE_KEYS.refreshToken, refreshToken);
+    else sessionStorage.removeItem(STORAGE_KEYS.refreshToken);
+
+    if (user) sessionStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
+    else sessionStorage.removeItem(STORAGE_KEYS.user);
+
+    // Clean up any legacy keys
+    sessionStorage.removeItem("admin_auth_token");
+    sessionStorage.removeItem("admin_auth_email");
+  } catch {
+    // Ignore storage quota errors
+  }
+  notify();
+}
+
+function notify() {
+  const snapshot = authService.getSession();
+  listeners.forEach((cb) => {
+    try {
+      cb(snapshot);
+    } catch (err) {
+      console.error("Auth listener error:", err);
+    }
+  });
+}
+
+async function parseJsonSafely(response) {
+  const text = await response.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { error: text };
+  }
+}
+
+export const authService = {
+  getSession() {
+    const { token, refreshToken, user } = readState();
+    const role = (user?.role || "USER").toUpperCase();
+    return {
+      token,
+      refreshToken,
+      user,
+      isAuthenticated: Boolean(token && user),
+      isAdmin: Boolean(token && role === "ADMIN"),
+    };
+  },
+
+  subscribe(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+
+  clearSession() {
+    writeState({ token: "", refreshToken: "", user: null });
+  },
+
+  async login(email, password) {
+    const res = await fetch(`${AUTH_BASE_URL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ email: email.trim(), password }),
+    });
+
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      const msg =
+        data.message ||
+        data.error ||
+        (data.details && Object.values(data.details).join(", ")) ||
+        "Invalid email or password.";
+      throw new Error(msg);
+    }
+
+    const token = data.token || data.accessToken || "";
+    const refreshToken = data.refreshToken || "";
+    const user = {
+      id: data.userId ?? data.id ?? null,
+      name: data.name || email.trim(),
+      email: data.email || email.trim().toLowerCase(),
+      role: (data.role || "USER").toUpperCase(),
+    };
+
+    writeState({ token, refreshToken, user });
+    return this.getSession();
+  },
+
+  async register(name, email, password) {
+    const res = await fetch(`${AUTH_BASE_URL}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+      }),
+    });
+
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      const msg =
+        data.message ||
+        data.error ||
+        (data.details && Object.values(data.details).join(", ")) ||
+        "Registration failed. Please check your details.";
+      throw new Error(msg);
+    }
+
+    const token = data.token || data.accessToken || "";
+    const refreshToken = data.refreshToken || "";
+    const user = {
+      id: data.userId ?? data.id ?? null,
+      name: data.name || name.trim(),
+      email: data.email || email.trim().toLowerCase(),
+      role: (data.role || "USER").toUpperCase(),
+    };
+
+    writeState({ token, refreshToken, user });
+    return this.getSession();
+  },
+
+  async refreshSession() {
+    if (refreshPromise) return refreshPromise;
+
+    const { refreshToken, user } = readState();
+    if (!refreshToken) {
+      this.clearSession();
+      return null;
+    }
+
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${AUTH_BASE_URL}/api/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ refreshToken }),
+        });
+
+        if (!res.ok) {
+          this.clearSession();
+          return null;
+        }
+
+        const data = await parseJsonSafely(res);
+        const newToken = data.accessToken || data.token || "";
+        const newRefresh = data.refreshToken || "";
+        if (!newToken) {
+          this.clearSession();
+          return null;
+        }
+
+        const updatedUser = {
+          id: data.userId ?? user?.id ?? null,
+          name: data.name || user?.name || "",
+          email: data.email || user?.email || "",
+          role: (data.role || user?.role || "USER").toUpperCase(),
+        };
+
+        writeState({ token: newToken, refreshToken: newRefresh, user: updatedUser });
+        return newToken;
+      } catch {
+        return null;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+
+    return refreshPromise;
+  },
+
+  async verifySession() {
+    const { token } = readState();
+    if (!token) return null;
+
+    try {
+      const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/me`, {
+        method: "GET",
+      });
+      if (!res.ok) {
+        if (res.status === 401) {
+          this.clearSession();
+        }
+        return null;
+      }
+      const profile = await parseJsonSafely(res);
+      const current = readState();
+      const updatedUser = {
+        id: profile.id ?? current.user?.id ?? null,
+        name: profile.name || current.user?.name || "",
+        email: profile.email || current.user?.email || "",
+        role: (profile.role || current.user?.role || "USER").toUpperCase(),
+      };
+      writeState({
+        token: current.token,
+        refreshToken: current.refreshToken,
+        user: updatedUser,
+      });
+      return updatedUser;
+    } catch {
+      return readState().user;
+    }
+  },
+
+  async logout() {
+    const { token } = readState();
+    this.clearSession();
+    if (token) {
+      try {
+        await fetch(`${AUTH_BASE_URL}/api/auth/logout`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        });
+      } catch {
+        // Best-effort server-side revocation
+      }
+    }
+  },
+
+  async authorizedFetch(url, options = {}) {
+    const makeRequest = (bearerToken) => {
+      const headers = new Headers(options.headers || {});
+      if (!headers.has("Accept")) headers.set("Accept", "application/json");
+      if (bearerToken) {
+        headers.set("Authorization", `Bearer ${bearerToken}`);
+      }
+      return fetch(url, { ...options, headers });
+    };
+
+    const { token } = readState();
+    let response = await makeRequest(token);
+
+    if (response.status === 401 && readState().refreshToken) {
+      const renewed = await this.refreshSession();
+      if (renewed) {
+        response = await makeRequest(renewed);
+      }
+    }
+
+    return response;
+  },
+};
+
+export default authService;

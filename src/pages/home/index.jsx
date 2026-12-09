@@ -45,6 +45,7 @@ import { RightActionDock } from "../../components/RightActionDock/RightActionDoc
 import { UbuntuDownloadCenter } from "../../components/UbuntuDownloadCenter/UbuntuDownloadCenter";
 import { TicketTracker } from "../../components/TicketTracker/TicketTracker";
 import { pingMicroservices } from "../../utils/healthCheck";
+import { authService } from "../../utils/authService";
 import { Container, Row, Col, Alert, Modal, Button } from "react-bootstrap";
 
 export const Home = () => {
@@ -153,14 +154,21 @@ export const Home = () => {
     setFormAlert({ show: false, variant: "success", message: "", ticketCode: null });
 
     try {
-      const response = await fetch(contactConfig.ticketEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(ticketData),
-      });
+      const session = authService.getSession();
+      const response = session.isAuthenticated
+        ? await authService.authorizedFetch(contactConfig.ticketEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(ticketData),
+          })
+        : await fetch(contactConfig.ticketEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(ticketData),
+          });
 
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Failed to create issue ticket.");
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || data.error || "Failed to create issue ticket.");
 
       setFormAlert({
         show: true,
@@ -172,8 +180,8 @@ export const Home = () => {
         appSource: "Go-Seek",
         title: "",
         description: "",
-        userName: "",
-        userEmail: "",
+        userName: session.user?.name || "",
+        userEmail: session.user?.email || "",
         priority: "MEDIUM",
       });
     } catch (err) {
