@@ -5,9 +5,13 @@
     "type": "module",
     "homepage": "https://srikanthy12866.github.io/srikanthy",
     "dependencies": {
+        "@fluritheme/falling-snow": "^2.1.0",
         "@supabase/supabase-js": "^2.117.2",
+        "@tsparticles/react": "^4.6.0",
+        "@tsparticles/slim": "^4.6.0",
         "bootstrap": "^5.3.8",
         "emailjs-com": "^3.2.0",
+        "falling-leaves": "^0.1.0",
         "i18next": "^26.4.2",
         "i18next-browser-languagedetector": "^8.2.1",
         "react": "^19.3.0",

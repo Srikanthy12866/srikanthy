@@ -1,13 +1,20 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import "bootstrap/dist/css/bootstrap.min.css";
 import { BrowserRouter as Router, useLocation } from "react-router-dom";
 import AppRoutes from "./routes";
 import Headermain from "../header";
 import AnimatedCursor from "../hooks/AnimatedCursor";
+import ThemeEffects from "../components/ThemeEffects/ThemeEffects";
 import { pingMicroservices } from "../utils/healthCheck";
 import "./App.css";
 
 const BASE_NAME = import.meta.env.BASE_URL;
+
+const CURSOR_COLORS = {
+  dark: "56, 189, 248",
+  light: "2, 132, 199",
+  cream: "194, 89, 63",
+};
 
 function ScrollToTop(props) {
   const { pathname } = useLocation();
@@ -18,6 +25,10 @@ function ScrollToTop(props) {
 }
 
 export default function App() {
+  const [activeTheme, setActiveTheme] = useState(
+    () => localStorage.getItem("theme") || "dark"
+  );
+
   useEffect(() => {
     // Handle hash route redirection (e.g. #/products -> /products)
     if (window.location.hash && window.location.hash.startsWith("#/")) {
@@ -30,10 +41,19 @@ export default function App() {
 
     // Trigger direct health checks to both microservices immediately on application load
     pingMicroservices();
+
+    const onThemeChange = (e) => {
+      setActiveTheme(e?.detail || document.documentElement.getAttribute("data-theme") || "dark");
+    };
+    window.addEventListener("theme-change", onThemeChange);
+    return () => window.removeEventListener("theme-change", onThemeChange);
   }, []);
+
+  const cursorColor = CURSOR_COLORS[activeTheme] || CURSOR_COLORS.dark;
 
   return (
     <Router basename={BASE_NAME}>
+      <ThemeEffects />
       <ScrollToTop>
         <Headermain />
         <AppRoutes />
@@ -42,8 +62,8 @@ export default function App() {
         <AnimatedCursor
           innerSize={15}
           outerSize={15}
-          color="255, 255 ,255"
-          outerAlpha={0.4}
+          color={cursorColor}
+          outerAlpha={0.35}
           innerScale={0.7}
           outerScale={5}
         />

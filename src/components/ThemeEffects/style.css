@@ -1,0 +1,52 @@
+.theme-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition: background 0.5s ease, opacity 0.5s ease;
+}
+
+.theme-atmosphere-dark {
+  background:
+    radial-gradient(circle at 18% 15%, rgba(56, 189, 248, 0.1), transparent 44%),
+    radial-gradient(circle at 82% 78%, rgba(129, 140, 248, 0.09), transparent 46%);
+}
+
+.theme-atmosphere-light {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(186, 230, 253, 0.34), transparent 52%),
+    radial-gradient(circle at 88% 85%, rgba(14, 165, 233, 0.08), transparent 45%);
+}
+
+.theme-atmosphere-cream {
+  background:
+    radial-gradient(circle at 15% 12%, rgba(217, 119, 6, 0.11), transparent 48%),
+    radial-gradient(circle at 85% 82%, rgba(194, 89, 63, 0.1), transparent 48%);
+}
+
+.theme-effect-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.theme-effect-dark {
+  z-index: 1;
+}
+
+.dark-particles-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.dark-particles-canvas canvas {
+  pointer-events: none !important;
+}
+
+.theme-effect-cream {
+  z-index: 3;
+}

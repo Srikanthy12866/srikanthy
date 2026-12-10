@@ -4,6 +4,12 @@ import "./style.css";
 
 const THEMES = ["dark", "light", "cream"];
 
+const THEME_META = {
+  dark: { label: "Dark · Stars", next: "Light (Snow)" },
+  light: { label: "Light · Snow", next: "Cream (Autumn)" },
+  cream: { label: "Cream · Autumn", next: "Dark (Stars)" },
+};
+
 const Themetoggle = () => {
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem("theme") || "dark";
@@ -18,25 +24,29 @@ const Themetoggle = () => {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("theme", theme);
+    window.dispatchEvent(new CustomEvent("theme-change", { detail: theme }));
   }, [theme]);
 
   const getIcon = () => {
     switch (theme) {
       case "light":
-        return <FiSun className="theme-icon light-icon" title="Light Theme (Click to switch to Cream)" />;
+        return <FiSun className="theme-icon light-icon" />;
       case "cream":
-        return <FiCoffee className="theme-icon cream-icon" title="Cream Theme (Click to switch to Dark)" />;
+        return <FiCoffee className="theme-icon cream-icon" />;
       default:
-        return <FiMoon className="theme-icon dark-icon" title="Dark Theme (Click to switch to Light)" />;
+        return <FiMoon className="theme-icon dark-icon" />;
     }
   };
 
+  const info = THEME_META[theme] || THEME_META.dark;
+
   return (
     <button
+      type="button"
       className="theme-toggle-btn nav_ac"
       onClick={nextTheme}
-      aria-label={`Current theme: ${theme}. Click to switch theme.`}
-      title={`Theme: ${theme.toUpperCase()} (Click to toggle Dark / Light / Cream)`}
+      aria-label={`Current theme: ${info.label}. Click to switch to ${info.next}.`}
+      title={`Theme: ${info.label} (Click to switch to ${info.next})`}
     >
       <span className="theme-icon-wrap">{getIcon()}</span>
       <span className="theme-name d-none d-md-inline">{theme}</span>
