@@ -1417,7 +1417,26 @@ export const AdminDashboard = () => {
                       <div className="small text-muted mb-2">
                         Filed by: <strong>{g.userName}</strong> ({g.userEmail})
                       </div>
-                      <p className="small mb-3">{g.description}</p>
+                      <p className="small mb-2">{g.description}</p>
+                      {(g.locationInfo || g.ipDetails || g.systemDetails) && (
+                        <div className="p-2 px-3 rounded-3 border mb-3 small text-muted">
+                          {g.locationInfo && (
+                            <div>
+                              <strong>Location:</strong> {g.locationInfo}
+                            </div>
+                          )}
+                          {g.ipDetails && (
+                            <div>
+                              <strong>IP Details:</strong> {g.ipDetails}
+                            </div>
+                          )}
+                          {g.systemDetails && (
+                            <div className="text-break">
+                              <strong>System Details:</strong> {g.systemDetails}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {isClosed ? (
                         <div className="p-3 rounded-3 border border-success-subtle bg-success bg-opacity-10 small">

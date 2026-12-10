@@ -109,7 +109,11 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         const list = await res.json();
         const safe = Array.isArray(list) ? list : [];
         setThreads(safe);
-        if (!activeThread && safe.length > 0) {
+        if (activeThread && !safe.some((t) => t.id === activeThread.id)) {
+          // Conversation was deleted or user deregistered — vanish immediately from Admin view
+          setActiveThread(null);
+          setMessages([]);
+        } else if (!activeThread && safe.length > 0) {
           const preferred = initialParticipantEmail
             ? safe.find((t) => t.participantEmail.toLowerCase() === initialParticipantEmail.toLowerCase()) || safe[0]
             : safe[0];
@@ -130,6 +134,13 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         `${contactConfig.chatBaseEndpoint}/admin/threads/${encodeURIComponent(String(threadId))}/messages`,
         { method: "GET" }
       );
+      if (res.status === 404) {
+        // Thread was permanently deleted (e.g. user deregistered) — vanish immediately
+        setThreads((prev) => prev.filter((t) => t.id !== threadId));
+        setActiveThread((prev) => (prev?.id === threadId ? null : prev));
+        setMessages([]);
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         setActiveThread(data.thread || null);

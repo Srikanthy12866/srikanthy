@@ -124,6 +124,17 @@ export const ContactUs = () => {
     subject: "",
     description: "",
   });
+  const [grievanceMeta, setGrievanceMeta] = useState({
+    locationInfo: "",
+    ipDetails: "",
+    systemDetails: "",
+    collecting: false,
+    locationGranted: false,
+    error: "",
+  });
+  const [showGrievanceDetailsModal, setShowGrievanceDetailsModal] = useState(false);
+  const [manualLocationInput, setManualLocationInput] = useState("");
+  const [manualIpInput, setManualIpInput] = useState("");
   const [myGrievances, setMyGrievances] = useState([]);
   const [loadingGrievances, setLoadingGrievances] = useState(false);
 
@@ -546,6 +557,108 @@ ${collabData.proposal}
     }
   }, []);
 
+  const collectGrievanceDiagnostics = useCallback(async () => {
+    setGrievanceMeta((prev) => ({ ...prev, collecting: true, error: "" }));
+
+    // 1. System details (synchronous browser & device telemetry)
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Unknown";
+    const systemSummary = [
+      `Platform: ${navigator.platform || "Unknown"}`,
+      `Language: ${navigator.language || "Unknown"}`,
+      `Timezone: ${tz}`,
+      `Screen: ${window.screen?.width || 0}x${window.screen?.height || 0}`,
+      `CPU Cores: ${navigator.hardwareConcurrency || "N/A"}`,
+      `Device Memory: ${navigator.deviceMemory ? `${navigator.deviceMemory}GB` : "N/A"}`,
+      `UserAgent: ${navigator.userAgent || "Unknown"}`,
+    ].join(" | ");
+
+    // 2. IP Details lookup
+    let ipSummary = "";
+    try {
+      const ipRes = await fetch("https://ipapi.co/json/", { headers: { Accept: "application/json" } });
+      if (ipRes.ok) {
+        const d = await ipRes.json();
+        if (d && d.ip) {
+          ipSummary = [
+            `IP: ${d.ip}`,
+            d.city ? `City: ${d.city}` : null,
+            d.region ? `Region: ${d.region}` : null,
+            d.country_name ? `Country: ${d.country_name}` : null,
+            d.org ? `ISP: ${d.org}` : null,
+          ]
+            .filter(Boolean)
+            .join(", ");
+        }
+      }
+    } catch {
+      // Fallback to ipify
+      try {
+        const fallback = await fetch("https://api.ipify.org?format=json");
+        if (fallback.ok) {
+          const d = await fallback.json();
+          if (d?.ip) ipSummary = `IP: ${d.ip}`;
+        }
+      } catch {
+        // Leave empty to prompt user
+      }
+    }
+
+    // 3. Browser Geolocation (Location)
+    let locationSummary = "";
+    let locationGranted = false;
+    let geoError = "";
+    if (navigator.geolocation) {
+      await new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude, accuracy } = pos.coords;
+            locationSummary = `Lat: ${latitude.toFixed(5)}, Lng: ${longitude.toFixed(5)} (±${Math.round(accuracy)}m)`;
+            locationGranted = true;
+            resolve();
+          },
+          (err) => {
+            geoError =
+              err.code === 1
+                ? "Location permission was denied."
+                : "Unable to automatically detect your device location.";
+            resolve();
+          },
+          { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+        );
+      });
+    } else {
+      geoError = "Browser geolocation is not supported on this device.";
+    }
+
+    const missingLocation = !locationSummary;
+    const missingIp = !ipSummary;
+
+    setGrievanceMeta({
+      locationInfo: locationSummary,
+      ipDetails: ipSummary,
+      systemDetails: systemSummary,
+      collecting: false,
+      locationGranted,
+      error: missingLocation || missingIp ? geoError || "Required location or IP details could not be captured." : "",
+    });
+
+    if (missingLocation || missingIp) {
+      setManualLocationInput((prev) => prev || locationSummary);
+      setManualIpInput((prev) => prev || ipSummary);
+      setShowGrievanceDetailsModal(true);
+    } else {
+      setShowGrievanceDetailsModal(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "grievance" && !isAdmin) {
+      if (!grievanceMeta.locationInfo || !grievanceMeta.ipDetails || !grievanceMeta.systemDetails) {
+        collectGrievanceDiagnostics();
+      }
+    }
+  }, [activeTab, isAdmin, collectGrievanceDiagnostics, grievanceMeta.locationInfo, grievanceMeta.ipDetails, grievanceMeta.systemDetails]);
+
   useEffect(() => {
     if (activeTab === "grievance" && isAuthenticated && !isAdmin) {
       fetchMyGrievances();
@@ -554,8 +667,38 @@ ${collabData.proposal}
     }
   }, [activeTab, isAuthenticated, isAdmin, fetchMyGrievances]);
 
+  const handleSaveManualGrievanceDetails = (e) => {
+    e.preventDefault();
+    const loc = (manualLocationInput || grievanceMeta.locationInfo || "").trim();
+    const ip = (manualIpInput || grievanceMeta.ipDetails || "").trim();
+    if (!loc || !ip) {
+      setGrievanceMeta((prev) => ({
+        ...prev,
+        error: "Please allow automatic detection or enter both your Location and IP / Network details to continue.",
+      }));
+      return;
+    }
+    setGrievanceMeta((prev) => ({
+      ...prev,
+      locationInfo: loc,
+      ipDetails: ip,
+      error: "",
+    }));
+    setShowGrievanceDetailsModal(false);
+  };
+
   const handleGrievanceSubmit = async (e) => {
     e.preventDefault();
+    if (!grievanceMeta.locationInfo || !grievanceMeta.ipDetails || !grievanceMeta.systemDetails) {
+      setManualLocationInput(grievanceMeta.locationInfo || "");
+      setManualIpInput(grievanceMeta.ipDetails || "");
+      setGrievanceMeta((prev) => ({
+        ...prev,
+        error: "Location, IP details, and system details are required before filing a grievance.",
+      }));
+      setShowGrievanceDetailsModal(true);
+      return;
+    }
     setLoading(true);
     setAlert({ show: false, variant: "success", message: "", ticketCode: null });
     try {
@@ -565,6 +708,9 @@ ${collabData.proposal}
         category: grievanceData.category,
         subject: grievanceData.subject.trim(),
         description: grievanceData.description.trim(),
+        locationInfo: grievanceMeta.locationInfo,
+        ipDetails: grievanceMeta.ipDetails,
+        systemDetails: grievanceMeta.systemDetails,
       };
       const res = isAuthenticated
         ? await authService.authorizedFetch(contactConfig.grievancesEndpoint, {
@@ -1522,9 +1668,36 @@ ${collabData.proposal}
                   <h4 className="mb-0">File a Grievance</h4>
                   <span className="badge bg-danger">Formal Grievance Desk</span>
                 </div>
-                <p className="text-muted small mb-4">
+                <p className="text-muted small mb-3">
                   Submit a formal grievance regarding your account, data privacy, service, or experience. An administrator will review and reply directly to your email, after which the grievance will be marked as closed.
                 </p>
+
+                <div className="p-3 rounded-3 border mb-4 small d-flex flex-wrap justify-content-between align-items-center gap-2">
+                  <div>
+                    <div className="fw-semibold mb-1">
+                      Verification Details:{" "}
+                      {grievanceMeta.collecting ? (
+                        <span className="badge bg-info text-dark">Detecting…</span>
+                      ) : grievanceMeta.locationInfo && grievanceMeta.ipDetails && grievanceMeta.systemDetails ? (
+                        <span className="badge bg-success">Captured</span>
+                      ) : (
+                        <span className="badge bg-warning text-dark">Required</span>
+                      )}
+                    </div>
+                    <div className="text-muted">
+                      Location: <strong>{grievanceMeta.locationInfo || "Not provided"}</strong> · IP:{" "}
+                      <strong>{grievanceMeta.ipDetails || "Not provided"}</strong>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline-primary"
+                    onClick={() => setShowGrievanceDetailsModal(true)}
+                  >
+                    {grievanceMeta.locationInfo && grievanceMeta.ipDetails ? "View / Update Details" : "Provide Required Details"}
+                  </Button>
+                </div>
 
                 <form onSubmit={handleGrievanceSubmit} className="contact__form">
                   <Row>
@@ -1644,6 +1817,77 @@ ${collabData.proposal}
             )}
           </Col>
         </Row>
+
+        {/* Required Grievance Location / IP / System Details Popup Modal */}
+        <Modal show={showGrievanceDetailsModal} onHide={() => setShowGrievanceDetailsModal(false)} centered>
+          <Modal.Header closeButton>
+            <Modal.Title className="fs-5 d-flex align-items-center gap-2">
+              <FiAlertCircle className="text-warning" /> Required Details for Grievance
+            </Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            <Alert variant="warning" className="small py-2">
+              To file a grievance, we require your <strong>Location</strong>, <strong>IP Details</strong>, and <strong>System Details</strong> for verification.
+              {grievanceMeta.error && <div className="mt-1 fw-semibold">{grievanceMeta.error}</div>}
+            </Alert>
+
+            <div className="mb-3">
+              <Button
+                type="button"
+                variant="outline-primary"
+                size="sm"
+                className="w-100"
+                disabled={grievanceMeta.collecting}
+                onClick={collectGrievanceDiagnostics}
+              >
+                <FiRefreshCw className={grievanceMeta.collecting ? "spin-icon me-1" : "me-1"} />
+                {grievanceMeta.collecting ? "Detecting Location & IP…" : "Allow Permission & Retry Automatic Detection"}
+              </Button>
+            </div>
+
+            <form onSubmit={handleSaveManualGrievanceDetails}>
+              <div className="mb-3">
+                <label className="form-label small text-muted">Location (Coordinates or City, Country) *</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="e.g. Bengaluru, India"
+                  value={manualLocationInput}
+                  onChange={(e) => setManualLocationInput(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label small text-muted">IP Details *</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="e.g. 203.0.113.10 (or auto-detected)"
+                  value={manualIpInput}
+                  onChange={(e) => setManualIpInput(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label small text-muted">System Details (Auto-captured)</label>
+                <textarea
+                  className="form-control form-control-sm"
+                  rows="2"
+                  value={grievanceMeta.systemDetails || "Capturing system details..."}
+                  readOnly
+                />
+              </div>
+              <div className="d-flex justify-content-end gap-2 mt-3">
+                <Button variant="secondary" size="sm" onClick={() => setShowGrievanceDetailsModal(false)}>
+                  Close
+                </Button>
+                <Button variant="primary" size="sm" type="submit">
+                  Save Required Details
+                </Button>
+              </div>
+            </form>
+          </Modal.Body>
+        </Modal>
 
         {/* Delete My Data & Account Confirmation Modal */}
         <Modal show={showDeleteDataModal} onHide={() => !deletingAccount && setShowDeleteDataModal(false)} centered>
