@@ -12,6 +12,8 @@ import {
   FiPlus,
   FiEye,
   FiEyeOff,
+  FiTrash2,
+  FiAlertTriangle,
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
 import { authService } from "../../utils/authService";
@@ -54,6 +56,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
   const [loading, setLoading] = useState(false);
   const [showCipher, setShowCipher] = useState(false);
   const [newChatEmail, setNewChatEmail] = useState(initialParticipantEmail);
+  const [deletingThread, setDeletingThread] = useState(false);
+  const [permanentlyRemoved, setPermanentlyRemoved] = useState(false);
   const [banner, setBanner] = useState({ show: false, variant: "info", message: "" });
   const endRef = useRef(null);
 
@@ -84,6 +88,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         const data = await res.json();
         setActiveThread(data.thread || null);
         setMessages(Array.isArray(data.messages) ? data.messages : []);
+        setPermanentlyRemoved(Boolean(data.permanentlyRemoved));
       }
     } catch {
       if (!silent) {
@@ -124,7 +129,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     if (!silent) setLoading(true);
     try {
       const res = await authService.authorizedFetch(
-        `${contactConfig.chatBaseEndpoint}/admin/threads/${threadId}/messages`,
+        `${contactConfig.chatBaseEndpoint}/admin/threads/${encodeURIComponent(String(threadId))}/messages`,
         { method: "GET" }
       );
       if (res.ok) {
@@ -203,9 +208,57 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     }
   };
 
+  const handleDeleteAdminThread = async (thread) => {
+    if (!thread?.id) return;
+    const label = thread.participantName || thread.participantEmail || `Thread #${thread.id}`;
+    if (
+      !window.confirm(
+        `Delete conversation with ${label}?\n\nIt will immediately be hidden from your Admin view. The user will still be able to view it for 7 days with a warning before it is permanently removed.`
+      )
+    ) {
+      return;
+    }
+    setDeletingThread(true);
+    setBanner({ show: false, variant: "info", message: "" });
+    try {
+      const res = await authService.authorizedFetch(
+        `${contactConfig.chatBaseEndpoint}/admin/threads/${encodeURIComponent(String(thread.id))}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || data.error || "Failed to delete conversation.");
+      }
+      setThreads((prev) => prev.filter((t) => t.id !== thread.id));
+      if (activeThread?.id === thread.id) {
+        setActiveThread(null);
+        setMessages([]);
+      }
+      setBanner({
+        show: true,
+        variant: "info",
+        message:
+          data.message ||
+          "Conversation removed from Admin view. The user can view it for 7 days before permanent removal.",
+      });
+    } catch (err) {
+      setBanner({ show: true, variant: "danger", message: err.message || "Error deleting conversation." });
+    } finally {
+      setDeletingThread(false);
+    }
+  };
+
   const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!draft.trim()) return;
+    if (!isAdmin && activeThread?.deactivated) {
+      setBanner({
+        show: true,
+        variant: "warning",
+        message: "This deactivated conversation is read-only and will be permanently removed in a week.",
+      });
+      return;
+    }
     if (isAdmin && !activeThread?.id) {
       setBanner({ show: true, variant: "warning", message: "Select or start a user conversation first." });
       return;
@@ -215,7 +268,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     setBanner({ show: false, variant: "info", message: "" });
     try {
       const url = isAdmin
-        ? `${contactConfig.chatBaseEndpoint}/admin/threads/${activeThread.id}/messages`
+        ? `${contactConfig.chatBaseEndpoint}/admin/threads/${encodeURIComponent(String(activeThread.id))}/messages`
         : `${contactConfig.chatBaseEndpoint}/my/messages`;
       const res = await authService.authorizedFetch(url, {
         method: "POST",
@@ -359,7 +412,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
               Client Direct Chat
             </button>
           </div>
-          <span className="small text-muted">Dual access enabled (`ADMIN + CLIENT`)</span>
+          <span className="small text-muted">Dual access enabled (ADMIN + CLIENT)</span>
         </div>
       )}
 
@@ -455,6 +508,20 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
               </div>
 
               <div className="d-flex gap-2">
+                {isAdmin && activeThread && (
+                  <Button
+                    size="sm"
+                    variant="outline-danger"
+                    onClick={() => handleDeleteAdminThread(activeThread)}
+                    disabled={deletingThread}
+                    title="Delete conversation (hides from Admin; permanently removed after 7 days)"
+                  >
+                    <FiTrash2 size={14} className="me-1" />
+                    <span className="d-none d-sm-inline">
+                      {deletingThread ? "Deleting…" : "Delete"}
+                    </span>
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="outline-secondary"
@@ -474,14 +541,40 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
               </div>
             </div>
 
+            {/* 7-Day Deactivation Warning Banner (User View) */}
+            {!isAdmin && activeThread?.deactivated && (
+              <Alert variant="warning" className="m-3 mb-0 py-2 small d-flex align-items-start gap-2">
+                <FiAlertTriangle size={18} className="flex-shrink-0 mt-1" />
+                <div>
+                  <strong>Conversation Deactivated:</strong>{" "}
+                  {activeThread.deactivationWarning ||
+                    "This deactivated conversation will be disabled in a week and will be permanently removed."}
+                  {activeThread.permanentDeleteAt && (
+                    <div className="mt-1 opacity-75">
+                      Scheduled permanent removal: <strong>{fmtTime(activeThread.permanentDeleteAt)}</strong>
+                      {typeof activeThread.daysRemaining === "number"
+                        ? ` (${activeThread.daysRemaining} ${activeThread.daysRemaining === 1 ? "day" : "days"} remaining)`
+                        : ""}
+                    </div>
+                  )}
+                </div>
+              </Alert>
+            )}
+
             {/* Message Feed */}
             <div className="chat-messages-feed">
               {messages.length === 0 ? (
                 <div className="chat-empty-state">
                   <FiShield size={28} className="mb-2 text-primary" />
                   <p className="mb-0">
-                    Messages in this thread are encrypted at rest with your unique{" "}
-                    <code>SHA-256(userId + createdAt)</code> AES-256-GCM key. Both parties receive notifications on every message.
+                    {permanentlyRemoved
+                      ? "Your previous deactivated conversation has passed its 7-day retention window and has been permanently removed."
+                      : (
+                        <>
+                          Messages in this thread are encrypted at rest with your unique{" "}
+                          <code>SHA-256(userId + createdAt)</code> AES-256-GCM key. Both parties receive notifications on every message.
+                        </>
+                      )}
                   </p>
                 </div>
               ) : (
@@ -517,16 +610,22 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                 type="text"
                 className="form-control"
                 placeholder={
-                  isAdmin && !activeThread
+                  !isAdmin && activeThread?.deactivated
+                    ? "This deactivated conversation is read-only and will be permanently removed in a week."
+                    : isAdmin && !activeThread
                     ? "Select or start a user thread first…"
                     : "Write an encrypted message (notifies both parties)…"
                 }
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                disabled={sending || (isAdmin && !activeThread)}
+                disabled={sending || (isAdmin && !activeThread) || (!isAdmin && activeThread?.deactivated)}
                 maxLength={4000}
               />
-              <Button type="submit" variant="primary" disabled={sending || !draft.trim() || (isAdmin && !activeThread)}>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={sending || !draft.trim() || (isAdmin && !activeThread) || (!isAdmin && activeThread?.deactivated)}
+              >
                 <FiSend className="me-1" /> {sending ? "Encrypting…" : "Send"}
               </Button>
             </form>

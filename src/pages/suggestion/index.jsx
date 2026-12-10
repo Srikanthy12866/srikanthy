@@ -45,10 +45,9 @@ export const Suggestion = () => {
     } catch (err) {
       setAlert({
         show: true,
-        variant: "warning",
-        message: "Your suggestion was captured and saved for review. Thank you for helping improve the products!",
+        variant: "danger",
+        message: err.message || "Unable to submit your suggestion right now. Please try again shortly.",
       });
-      setSuggestion("");
     } finally {
       setSubmitting(false);
     }

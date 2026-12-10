@@ -4,11 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#000000" />
-    <meta name="author" content="John Doe" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https://images.unsplash.com https://*.githubusercontent.com; connect-src 'self' https://go-seek-backend.onrender.com https://auth-service-v3f4.onrender.com https://api.github.com https://raw.githubusercontent.com https://*.supabase.co http://localhost:* ws://localhost:*; object-src 'none'; base-uri 'self'; form-action 'self';"
+    />
+    <meta name="author" content="Yepalagunta Srikanth" />
     <meta name="description" content="I’m Yepalagunta Srikanth Full stack developer, currently working in Bengaluru. I love to create simple yet beautiful websites with great user experience." />
     <link rel="icon" href="./favicon.ico" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Marcellus&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Raleway:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
     <title>Yepalagunta Srikanth</title>
     <!-- Start Single Page Apps for GitHub Pages -->
     <script type="text/javascript">
@@ -24,9 +30,11 @@
           var decoded = l.search.slice(1).split('&').map(function(s) { 
             return s.replace(/~and~/g, '&');
           }).join('?');
-          window.history.replaceState(null, null,
-              l.pathname.slice(0, -1) + decoded + l.hash
-          );
+          if (/^\/(?!\/)[^\\]*$/.test(decoded) && decoded.indexOf('..') === -1) {
+            window.history.replaceState(null, null,
+                l.pathname.slice(0, -1) + decoded + l.hash
+            );
+          }
         }
       }(window.location));
     </script>

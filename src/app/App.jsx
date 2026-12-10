@@ -25,15 +25,16 @@ function ScrollToTop(props) {
 }
 
 export default function App() {
-  const [activeTheme, setActiveTheme] = useState(
-    () => localStorage.getItem("theme") || "dark"
-  );
+  const [activeTheme, setActiveTheme] = useState(() => {
+    const stored = localStorage.getItem("theme");
+    return stored && CURSOR_COLORS[stored] ? stored : "dark";
+  });
 
   useEffect(() => {
-    // Handle hash route redirection (e.g. #/products -> /products)
+    // Handle hash route redirection safely (e.g. #/products -> /products)
     if (window.location.hash && window.location.hash.startsWith("#/")) {
       const hashPath = window.location.hash.slice(2);
-      if (hashPath) {
+      if (hashPath && !hashPath.startsWith("/") && !hashPath.includes("..") && !/^[a-zA-Z]+:/.test(hashPath)) {
         const cleanBase = (BASE_NAME || "/").replace(/\/$/, "");
         window.history.replaceState(null, null, `${cleanBase}/${hashPath}`);
       }

@@ -25,29 +25,36 @@ import {
   FiClock,
   FiShield,
   FiStar,
+  FiFileText,
+  FiTrash2,
 } from "react-icons/fi";
 
 export const ContactUs = () => {
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
-  // Tabs: "contact" | "collab" | "ticket" | "registry"
-  const [activeTab, setActiveTab] = useState(() => {
-    const initial = searchParams.get("tab");
-    return ["contact", "collab", "ticket", "registry"].includes(initial) ? initial : "contact";
-  });
-
-  useEffect(() => {
-    const tabParam = searchParams.get("tab");
-    if (tabParam && ["contact", "collab", "ticket", "registry"].includes(tabParam)) {
-      setActiveTab(tabParam);
-    }
-  }, [searchParams]);
-
   // Centralized Auth Session State
   const [authSession, setAuthSession] = useState(() => authService.getSession());
   const isAuthenticated = authSession.isAuthenticated;
   const isAdmin = authSession.isAdmin;
   const currentUser = authSession.user;
+
+  // Tabs: "contact" | "collab" | "ticket" | "registry" | "grievance"
+  // Admins only see ticket resolution & submission tabs ("ticket" | "registry")
+  const [activeTab, setActiveTab] = useState(() => {
+    const initial = searchParams.get("tab");
+    const allowed = isAdmin ? ["ticket", "registry"] : ["contact", "collab", "ticket", "registry", "grievance"];
+    return allowed.includes(initial) ? initial : isAdmin ? "registry" : "contact";
+  });
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    const allowed = isAdmin ? ["ticket", "registry"] : ["contact", "collab", "ticket", "registry", "grievance"];
+    if (tabParam && allowed.includes(tabParam)) {
+      setActiveTab(tabParam);
+    } else if (isAdmin && !allowed.includes(activeTab)) {
+      setActiveTab("registry");
+    }
+  }, [searchParams, isAdmin, activeTab]);
 
   // Direct Contact State
   const [contactData, setContactData] = useState({
@@ -99,6 +106,24 @@ export const ContactUs = () => {
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [loginError, setLoginError] = useState("");
 
+  // Grievance State (User filing & viewing)
+  const [grievanceData, setGrievanceData] = useState({
+    name: currentUser?.name || "",
+    email: currentUser?.email || "",
+    category: "Service / Product",
+    subject: "",
+    description: "",
+  });
+  const [myGrievances, setMyGrievances] = useState([]);
+  const [loadingGrievances, setLoadingGrievances] = useState(false);
+
+  // User Self-Service Data Deletion Modal State
+  const [showDeleteDataModal, setShowDeleteDataModal] = useState(false);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [alert, setAlert] = useState({
     show: false,
@@ -113,6 +138,7 @@ export const ContactUs = () => {
       setAuthSession(session);
       if (session.isAdmin) {
         setViewScope("all");
+        setActiveTab((prev) => (prev === "contact" || prev === "collab" || prev === "grievance" ? "registry" : prev));
       } else {
         setViewScope("my");
       }
@@ -122,6 +148,11 @@ export const ContactUs = () => {
           userName: prev.userName || session.user.name || "",
           userEmail: session.user.email || prev.userEmail,
         }));
+        setGrievanceData((prev) => ({
+          ...prev,
+          name: prev.name || session.user.name || "",
+          email: session.user.email || prev.email,
+        }));
       }
     });
     authService.verifySession();
@@ -129,16 +160,18 @@ export const ContactUs = () => {
   }, []);
 
   useEffect(() => {
-    const searchParams = new URLSearchParams(window.location.search);
-    const tabParam = searchParams.get("tab");
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
     if (window.location.hash === "#report-ticket" || tabParam === "ticket") {
       setActiveTab("ticket");
-    } else if (tabParam === "collab" || searchParams.get("type") === "hire") {
+    } else if (!isAdmin && (tabParam === "collab" || params.get("type") === "hire")) {
       setActiveTab("collab");
-    } else if (tabParam === "registry" || tabParam === "tickets") {
+    } else if (!isAdmin && tabParam === "grievance") {
+      setActiveTab("grievance");
+    } else if (tabParam === "registry" || tabParam === "tickets" || isAdmin) {
       setActiveTab("registry");
     }
-  }, []);
+  }, [isAdmin]);
 
   const fetchTickets = useCallback(async () => {
     const session = authService.getSession();
@@ -221,7 +254,7 @@ export const ContactUs = () => {
     setUpdatingTicketId(ticketId);
     try {
       const res = await authService.authorizedFetch(
-        `${contactConfig.backendBaseUrl}/api/tickets/${ticketId}/status`,
+        `${contactConfig.backendBaseUrl}/api/tickets/${encodeURIComponent(String(ticketId))}/status`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -269,7 +302,7 @@ export const ContactUs = () => {
     const label = labelOverride || highlightDrafts[ticket.id] || ticket.highlightLabel || "TOP_ISSUE";
     setUpdatingTicketId(ticket.id);
     try {
-      const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${ticket.id}/highlight`, {
+      const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${encodeURIComponent(String(ticket.id))}/highlight`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -483,6 +516,119 @@ ${collabData.proposal}
     }
   };
 
+  const fetchMyGrievances = useCallback(async () => {
+    const session = authService.getSession();
+    if (!session.isAuthenticated) {
+      setMyGrievances([]);
+      return;
+    }
+    setLoadingGrievances(true);
+    try {
+      const res = await authService.authorizedFetch(contactConfig.myGrievancesEndpoint, { method: "GET" });
+      if (res.ok) {
+        const list = await res.json();
+        setMyGrievances(Array.isArray(list) ? list : []);
+      }
+    } catch {
+      // Ignore transient fetch errors
+    } finally {
+      setLoadingGrievances(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "grievance" && isAuthenticated && !isAdmin) {
+      fetchMyGrievances();
+    } else if (!isAuthenticated) {
+      setMyGrievances([]);
+    }
+  }, [activeTab, isAuthenticated, isAdmin, fetchMyGrievances]);
+
+  const handleGrievanceSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setAlert({ show: false, variant: "success", message: "", ticketCode: null });
+    try {
+      const payload = {
+        name: grievanceData.name.trim(),
+        email: grievanceData.email.trim(),
+        category: grievanceData.category,
+        subject: grievanceData.subject.trim(),
+        description: grievanceData.description.trim(),
+      };
+      const res = isAuthenticated
+        ? await authService.authorizedFetch(contactConfig.grievancesEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        : await fetch(contactConfig.grievancesEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || data.error || "Failed to submit grievance.");
+      }
+      setAlert({
+        show: true,
+        variant: "success",
+        message: "Your grievance has been filed. Once an administrator replies, the response will be sent to your email and the grievance will be closed.",
+        ticketCode: data.grievanceCode || null,
+      });
+      setGrievanceData({
+        name: currentUser?.name || "",
+        email: currentUser?.email || "",
+        category: "Service / Product",
+        subject: "",
+        description: "",
+      });
+      if (isAuthenticated) {
+        fetchMyGrievances();
+      }
+    } catch (err) {
+      setAlert({
+        show: true,
+        variant: "danger",
+        message: err.message || "Unable to file grievance right now.",
+        ticketCode: null,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteMyData = async (e) => {
+    e.preventDefault();
+    setDeleteError("");
+    if (deleteConfirmText.trim().toUpperCase() !== "DELETE") {
+      setDeleteError('Please type "DELETE" to confirm permanent removal of your account and data.');
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      const res = await authService.deleteMyAccountAndData(deleteReason);
+      setShowDeleteDataModal(false);
+      setDeleteReason("");
+      setDeleteConfirmText("");
+      setTicketsList([]);
+      setMyGrievances([]);
+      setAlert({
+        show: true,
+        variant: "info",
+        message:
+          res.message ||
+          "Your account and all data have been permanently removed from the website and databases. A confirmation email has been sent.",
+        ticketCode: null,
+      });
+    } catch (err) {
+      setDeleteError(err.message || "Failed to delete your data. Please try again.");
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
   // Submit Issue Ticket
   const handleTicketSubmit = async (e) => {
     e.preventDefault();
@@ -589,26 +735,30 @@ ${collabData.proposal}
           </Col>
         </Row>
 
-        {/* 4 Navigation Tabs */}
+        {/* Navigation Tabs (Direct Message & Commercial Collaboration hidden for Admins) */}
         <div className="contact-mode-tabs mb-4">
-          <button
-            type="button"
-            className={`contact-mode-btn ${activeTab === "contact" ? "active" : ""}`}
-            onClick={() => { setActiveTab("contact"); setAlert({ show: false }); }}
-          >
-            <FiMessageSquare className="me-2" />
-            <span>Direct Message</span>
-          </button>
+          {!isAdmin && (
+            <>
+              <button
+                type="button"
+                className={`contact-mode-btn ${activeTab === "contact" ? "active" : ""}`}
+                onClick={() => { setActiveTab("contact"); setAlert({ show: false }); }}
+              >
+                <FiMessageSquare className="me-2" />
+                <span>Direct Message</span>
+              </button>
 
-          <button
-            type="button"
-            className={`contact-mode-btn ${activeTab === "collab" ? "active" : ""}`}
-            onClick={() => { setActiveTab("collab"); setAlert({ show: false }); }}
-          >
-            <FiBriefcase className="me-2" />
-            <span>Commercial Collaboration</span>
-            <span className="badge-new ms-2">Commercial</span>
-          </button>
+              <button
+                type="button"
+                className={`contact-mode-btn ${activeTab === "collab" ? "active" : ""}`}
+                onClick={() => { setActiveTab("collab"); setAlert({ show: false }); }}
+              >
+                <FiBriefcase className="me-2" />
+                <span>Commercial Collaboration</span>
+                <span className="badge-new ms-2">Commercial</span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -632,6 +782,17 @@ ${collabData.proposal}
               </span>
             )}
           </button>
+
+          {!isAdmin && (
+            <button
+              type="button"
+              className={`contact-mode-btn ${activeTab === "grievance" ? "active" : ""}`}
+              onClick={() => { setActiveTab("grievance"); setAlert({ show: false }); }}
+            >
+              <FiFileText className="me-2" />
+              <span>File Grievance</span>
+            </button>
+          )}
         </div>
 
         {alert.show && (
@@ -719,14 +880,32 @@ ${collabData.proposal}
                     )}
                   </div>
                   {isAuthenticated && currentUser && (
-                    <div className="mt-2 d-flex align-items-center justify-content-between">
-                      <span className="small text-truncate" style={{ maxWidth: "180px" }} title={currentUser.email}>
-                        {currentUser.email}
-                      </span>
-                      <button className="btn btn-sm btn-link text-danger p-0 text-decoration-none" onClick={handleLogout}>
-                        Sign Out
-                      </button>
-                    </div>
+                    <>
+                      <div className="mt-2 d-flex align-items-center justify-content-between">
+                        <span className="small text-truncate" style={{ maxWidth: "180px" }} title={currentUser.email}>
+                          {currentUser.email}
+                        </span>
+                        <button className="btn btn-sm btn-link text-danger p-0 text-decoration-none" onClick={handleLogout}>
+                          Sign Out
+                        </button>
+                      </div>
+                      {!isAdmin && (
+                        <div className="mt-2 pt-2 border-top">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-danger w-100 d-inline-flex align-items-center justify-content-center gap-1"
+                            onClick={() => {
+                              setDeleteError("");
+                              setDeleteReason("");
+                              setDeleteConfirmText("");
+                              setShowDeleteDataModal(true);
+                            }}
+                          >
+                            <FiTrash2 size={13} /> Delete My Data &amp; Account
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -738,7 +917,7 @@ ${collabData.proposal}
             {/* ========================================================
                 TAB 1: DIRECT CONTACT FORM
             ======================================================== */}
-            {activeTab === "contact" && (
+            {!isAdmin && activeTab === "contact" && (
               <div className="contact-form-wrap p-4 rounded-3">
                 <h4 className="mb-3">Send a Direct Message</h4>
                 <form onSubmit={handleContactSubmit} className="contact__form">
@@ -805,7 +984,7 @@ ${collabData.proposal}
             {/* ========================================================
                 TAB 2: COMMERCIAL COLLABORATION FORM
             ======================================================== */}
-            {activeTab === "collab" && (
+            {!isAdmin && activeTab === "collab" && (
               <div className="collab-form-wrap p-4 rounded-3">
                 <div className="d-flex align-items-center justify-content-between mb-3">
                   <h4 className="mb-0">Commercial Collaboration Proposal</h4>
@@ -885,7 +1064,7 @@ ${collabData.proposal}
                       </select>
                     </Col>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Budget / Scope Scope</label>
+                      <label className="form-label small text-muted">Budget / Scope Model</label>
                       <select
                         className="form-control rounded-2"
                         value={collabData.budgetScope}
@@ -1324,8 +1503,195 @@ ${collabData.proposal}
                 )}
               </div>
             )}
+            {/* ========================================================
+                TAB 5: FILE GRIEVANCE (USER SIDE)
+            ======================================================== */}
+            {!isAdmin && activeTab === "grievance" && (
+              <div className="contact-form-wrap p-4 rounded-3">
+                <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+                  <h4 className="mb-0">File a Grievance</h4>
+                  <span className="badge bg-danger">Formal Grievance Desk</span>
+                </div>
+                <p className="text-muted small mb-4">
+                  Submit a formal grievance regarding your account, data privacy, service, or experience. An administrator will review and reply directly to your email, after which the grievance will be marked as closed.
+                </p>
+
+                <form onSubmit={handleGrievanceSubmit} className="contact__form">
+                  <Row>
+                    <Col md="6" className="form-group mb-3">
+                      <label className="form-label small text-muted">Your Name *</label>
+                      <input
+                        className="form-control rounded-2"
+                        placeholder="Your full name"
+                        type="text"
+                        value={grievanceData.name}
+                        required
+                        onChange={(e) => setGrievanceData({ ...grievanceData, name: e.target.value })}
+                      />
+                    </Col>
+                    <Col md="6" className="form-group mb-3">
+                      <label className="form-label small text-muted">Your Email *</label>
+                      <input
+                        className="form-control rounded-2"
+                        placeholder="you@example.com"
+                        type="email"
+                        value={grievanceData.email}
+                        required
+                        readOnly={isAuthenticated && Boolean(currentUser?.email)}
+                        onChange={(e) => setGrievanceData({ ...grievanceData, email: e.target.value })}
+                      />
+                    </Col>
+                  </Row>
+
+                  <Row>
+                    <Col md="5" className="form-group mb-3">
+                      <label className="form-label small text-muted">Grievance Category *</label>
+                      <select
+                        className="form-control rounded-2"
+                        value={grievanceData.category}
+                        onChange={(e) => setGrievanceData({ ...grievanceData, category: e.target.value })}
+                      >
+                        <option value="Service / Product">Service / Product</option>
+                        <option value="Account / Access">Account / Access</option>
+                        <option value="Privacy / Data">Privacy / Data</option>
+                        <option value="Commercial / Billing">Commercial / Billing</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </Col>
+                    <Col md="7" className="form-group mb-3">
+                      <label className="form-label small text-muted">Subject *</label>
+                      <input
+                        className="form-control rounded-2"
+                        placeholder="Brief summary of your grievance"
+                        type="text"
+                        value={grievanceData.subject}
+                        required
+                        onChange={(e) => setGrievanceData({ ...grievanceData, subject: e.target.value })}
+                      />
+                    </Col>
+                  </Row>
+
+                  <div className="form-group mb-4">
+                    <label className="form-label small text-muted">Detailed Description *</label>
+                    <textarea
+                      className="form-control rounded-2"
+                      placeholder="Describe your grievance clearly so the administrator can resolve it..."
+                      rows="5"
+                      value={grievanceData.description}
+                      required
+                      onChange={(e) => setGrievanceData({ ...grievanceData, description: e.target.value })}
+                    />
+                  </div>
+
+                  <button
+                    className="btn btn-danger px-4 py-2 d-inline-flex align-items-center gap-2"
+                    type="submit"
+                    disabled={loading}
+                  >
+                    <FiFileText />
+                    <span>{loading ? "Submitting Grievance…" : "Submit Grievance"}</span>
+                  </button>
+                </form>
+
+                {isAuthenticated && (
+                  <div className="mt-5 pt-4 border-top">
+                    <div className="d-flex justify-content-between align-items-center mb-3">
+                      <h5 className="mb-0">My Filed Grievances ({myGrievances.length})</h5>
+                      <Button size="sm" variant="outline-secondary" onClick={fetchMyGrievances} disabled={loadingGrievances}>
+                        <FiRefreshCw className={loadingGrievances ? "spin-icon me-1" : "me-1"} /> Refresh
+                      </Button>
+                    </div>
+                    {myGrievances.length === 0 ? (
+                      <div className="small text-muted">You have not filed any grievances yet.</div>
+                    ) : (
+                      <div className="d-flex flex-column gap-3">
+                        {myGrievances.map((g) => (
+                          <div key={g.id} className="ticket-record-card p-3 rounded-3">
+                            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                              <div className="d-flex align-items-center gap-2">
+                                <span className="ticket-code-badge font-monospace">{g.grievanceCode}</span>
+                                <span className="badge bg-secondary">{g.category}</span>
+                              </div>
+                              <span className={`badge ${g.status === "CLOSED" ? "bg-success" : "bg-warning text-dark"}`}>
+                                {g.status}
+                              </span>
+                            </div>
+                            <h6 className="fw-bold mb-1">{g.subject}</h6>
+                            <p className="small text-muted mb-2">{g.description}</p>
+                            {g.adminReply && (
+                              <div className="p-2 px-3 rounded-3 border border-success-subtle bg-success bg-opacity-10 small mt-2">
+                                <strong className="d-block mb-1">Administrator Reply (Closed &amp; Emailed):</strong>
+                                <div>{g.adminReply}</div>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </Col>
         </Row>
+
+        {/* Delete My Data & Account Confirmation Modal */}
+        <Modal show={showDeleteDataModal} onHide={() => !deletingAccount && setShowDeleteDataModal(false)} centered>
+          <Modal.Header closeButton>
+            <Modal.Title className="fs-5 text-danger d-flex align-items-center gap-2">
+              <FiTrash2 /> Delete My Account &amp; All Data
+            </Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            <Alert variant="danger" className="small py-2">
+              <strong>Permanent Action:</strong> This will permanently remove your account, tickets, encrypted conversations, contact inquiries, tasks, and grievances from the entire website and databases. A confirmation email will be sent to <strong>{currentUser?.email}</strong>.
+            </Alert>
+            {deleteError && <Alert variant="warning" className="small py-2">{deleteError}</Alert>}
+            <form onSubmit={handleDeleteMyData}>
+              <div className="mb-3">
+                <label className="form-label small text-muted">Reason for leaving (Optional)</label>
+                <textarea
+                  className="form-control form-control-sm"
+                  rows="2"
+                  placeholder="Optional feedback..."
+                  value={deleteReason}
+                  onChange={(e) => setDeleteReason(e.target.value)}
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label small text-muted">
+                  Type <code>DELETE</code> to confirm *
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="DELETE"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="d-flex justify-content-end gap-2 mt-4">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowDeleteDataModal(false)}
+                  disabled={deletingAccount}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  type="submit"
+                  disabled={deletingAccount || deleteConfirmText.trim().toUpperCase() !== "DELETE"}
+                >
+                  {deletingAccount ? "Removing All Data…" : "Permanently Delete My Data"}
+                </Button>
+              </div>
+            </form>
+          </Modal.Body>
+        </Modal>
 
         {/* Secure Account Sign In / Registration Modal */}
         <Modal show={showLoginModal} onHide={() => setShowLoginModal(false)} centered>

@@ -9,11 +9,6 @@
 const AUTH_BASE_URL =
   import.meta.env.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com";
 
-const RESTRICTED_ADMIN_EMAILS = new Set([
-  "srikanthy12866@gmail.com",
-  "sonicc12866@gmail.com",
-]);
-
 export const ADMIN_ASSET_CATALOG = [
   { key: "asset:admin:dashboard", label: "Admin Dashboard & Analytics API" },
   { key: "asset:admin:notifications", label: "Admin Test Email Notification API" },
@@ -52,28 +47,36 @@ function decodeJwtPayload(token) {
   }
 }
 
-function normalizeUserAccess(user, token) {
-  if (!user) return null;
-  const claims = decodeJwtPayload(token);
-  const primaryRole = (user.role || claims?.role || "CLIENT").toUpperCase();
+function isTokenExpired(claims, skewSeconds = 10) {
+  if (!claims || typeof claims.exp !== "number") return false;
+  return Date.now() >= (claims.exp - skewSeconds) * 1000;
+}
 
-  const rawRoles = Array.isArray(user.roles) && user.roles.length > 0
-    ? user.roles
-    : Array.isArray(claims?.roles) && claims.roles.length > 0
+function normalizeUserAccess(user, token) {
+  if (!user && !token) return null;
+  const claims = decodeJwtPayload(token);
+  if (!user && !claims) return null;
+
+  // Prefer signed JWT claims over mutable sessionStorage user fields to prevent client-side RBAC tampering
+  const primaryRole = (claims?.role || user?.role || "CLIENT").toUpperCase();
+
+  const rawRoles = Array.isArray(claims?.roles) && claims.roles.length > 0
     ? claims.roles
+    : Array.isArray(user?.roles) && user.roles.length > 0
+    ? user.roles
     : primaryRole === "ADMIN"
     ? ["ADMIN", "CLIENT"]
     : ["CLIENT"];
   const roles = Array.from(new Set(rawRoles.map((r) => String(r).trim().toUpperCase()).filter(Boolean)));
 
-  const rawAssets = Array.isArray(user.assetAccess)
-    ? user.assetAccess
-    : Array.isArray(user.permissions)
-    ? user.permissions
-    : Array.isArray(claims?.assetAccess)
+  const rawAssets = Array.isArray(claims?.assetAccess)
     ? claims.assetAccess
     : Array.isArray(claims?.permissions)
     ? claims.permissions
+    : Array.isArray(user?.assetAccess)
+    ? user.assetAccess
+    : Array.isArray(user?.permissions)
+    ? user.permissions
     : [
         ...(roles.includes("ADMIN") ? ADMIN_ASSET_CATALOG.map((a) => a.key) : []),
         ...(roles.includes("CLIENT") || roles.includes("USER") ? CLIENT_ASSET_CATALOG.map((a) => a.key) : []),
@@ -81,13 +84,13 @@ function normalizeUserAccess(user, token) {
   const assetAccess = Array.from(new Set(rawAssets.map((a) => String(a).trim().toLowerCase()).filter(Boolean)));
 
   return {
-    id: user.id ?? user.userId ?? claims?.userId ?? null,
-    name: user.name || claims?.name || "",
-    email: (user.email || claims?.sub || "").toLowerCase(),
+    id: claims?.userId ?? claims?.uid ?? user?.id ?? user?.userId ?? null,
+    name: claims?.name || user?.name || "",
+    email: (claims?.sub || user?.email || "").toLowerCase(),
     role: primaryRole,
     roles,
     assetAccess,
-    createdAt: user.createdAt || claims?.createdAt || null,
+    createdAt: claims?.createdAt || user?.createdAt || null,
   };
 }
 
@@ -148,10 +151,12 @@ async function parseJsonSafely(response) {
 export const authService = {
   getSession() {
     const { token, refreshToken, user } = readState();
-    const roles = user?.roles || [];
-    const assetAccess = user?.assetAccess || [];
-    const role = (user?.role || "USER").toUpperCase();
-    const isAuthenticated = Boolean(token && user?.email);
+    const claims = decodeJwtPayload(token);
+    const expiredWithoutRefresh = Boolean(token && isTokenExpired(claims) && !refreshToken);
+    const roles = expiredWithoutRefresh ? [] : user?.roles || [];
+    const assetAccess = expiredWithoutRefresh ? [] : user?.assetAccess || [];
+    const role = expiredWithoutRefresh ? "USER" : (user?.role || "USER").toUpperCase();
+    const isAuthenticated = Boolean(token && user?.email && !expiredWithoutRefresh);
     const hasAdminAccess = Boolean(
       isAuthenticated &&
         (role === "ADMIN" || roles.includes("ADMIN") || assetAccess.some((a) => a.includes(":admin")))
@@ -221,9 +226,6 @@ export const authService = {
 
   async register(name, email, password) {
     const normalizedEmail = (email || "").trim().toLowerCase();
-    if (RESTRICTED_ADMIN_EMAILS.has(normalizedEmail)) {
-      throw new Error("Administrator registration is disabled in the UI. Only standard user accounts can register here.");
-    }
 
     const res = await fetch(`${AUTH_BASE_URL}/api/auth/register`, {
       method: "POST",
@@ -347,7 +349,8 @@ export const authService = {
   },
 
   async updateUserAccess(userId, roles, assetAccess) {
-    const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/admin/users/${userId}/access`, {
+    const safeUserId = encodeURIComponent(String(userId));
+    const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/admin/users/${safeUserId}/access`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ roles, assetAccess }),
@@ -388,6 +391,20 @@ export const authService = {
         // Best-effort server-side revocation
       }
     }
+  },
+
+  async deleteMyAccountAndData(reason = "") {
+    const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/me`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: reason ? reason.trim() : "" }),
+    });
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      throw new Error(data.message || data.error || "Failed to delete your account and data.");
+    }
+    this.clearSession();
+    return data;
   },
 
   async authorizedFetch(url, options = {}) {

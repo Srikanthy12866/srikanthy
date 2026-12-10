@@ -12,7 +12,8 @@ const THEME_META = {
 
 const Themetoggle = () => {
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem("theme") || "dark";
+    const stored = localStorage.getItem("theme");
+    return THEMES.includes(stored) ? stored : "dark";
   });
 
   const nextTheme = () => {
@@ -23,6 +24,7 @@ const Themetoggle = () => {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
+    document.documentElement.setAttribute("data-bs-theme", theme === "dark" ? "dark" : "light");
     localStorage.setItem("theme", theme);
     window.dispatchEvent(new CustomEvent("theme-change", { detail: theme }));
   }, [theme]);

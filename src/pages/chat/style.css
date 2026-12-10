@@ -79,7 +79,7 @@
   padding: 3px 10px;
   border-radius: 999px;
   background: rgba(34, 197, 94, 0.16);
-  color: #22c55e;
+  color: var(--success-text, #22c55e);
 }
 
 .chat-messages-feed {

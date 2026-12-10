@@ -5,7 +5,7 @@
  */
 
 const GO_SEEK_BACKEND_HEALTH = `${import.meta.env.VITE_BACKEND_URL || "https://go-seek-backend.onrender.com"}/api/health`;
-const AUTH_SERVICE_HEALTH = "https://auth-service-v3f4.onrender.com/api/health";
+const AUTH_SERVICE_HEALTH = `${import.meta.env.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com"}/api/health`;
 
 export async function pingMicroservices() {
   const ping = async (name, url) => {
@@ -18,10 +18,14 @@ export async function pingMicroservices() {
       });
       const data = await res.json().catch(() => null);
       const elapsed = Date.now() - start;
-      console.log(`[HealthCheck] ${name} (${url}) status ${res.status} in ${elapsed}ms:`, data);
+      if (import.meta.env.DEV) {
+        console.log(`[HealthCheck] ${name} status ${res.status} in ${elapsed}ms`);
+      }
       return { name, ok: res.ok, status: res.status, data, elapsed };
     } catch (err) {
-      console.warn(`[HealthCheck] ${name} connecting (${url}):`, err.message);
+      if (import.meta.env.DEV) {
+        console.warn(`[HealthCheck] ${name} connecting:`, err.message);
+      }
       return { name, ok: false, error: err.message };
     }
   };

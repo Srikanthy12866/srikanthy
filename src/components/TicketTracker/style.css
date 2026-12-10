@@ -1,11 +1,11 @@
 .ticket-tracker-card {
-  background: rgba(15, 23, 42, 0.7);
+  background: var(--card-bg);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(56, 189, 248, 0.2);
+  border: 1px solid var(--card-border);
   border-radius: 16px;
   padding: 28px;
   margin: 32px 0;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
 }
 
 .tracker-tag {
@@ -13,7 +13,7 @@
   align-items: center;
   font-size: 11px;
   font-weight: 700;
-  color: #38bdf8;
+  color: var(--accent-color);
   letter-spacing: 1.2px;
   margin-bottom: 6px;
 }
@@ -21,13 +21,13 @@
 .tracker-title {
   font-size: 22px;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--text-color);
   margin: 0 0 6px 0;
 }
 
 .tracker-subtitle {
   font-size: 13px;
-  color: #94a3b8;
+  color: var(--text-color-2);
   margin: 0 0 20px 0;
 }
 
@@ -38,15 +38,15 @@
 .tracker-input-group {
   display: flex;
   align-items: center;
-  background: #1e293b;
-  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: var(--input-bg);
+  border: 1px solid var(--border-color);
   border-radius: 10px;
   padding: 4px 6px 4px 14px;
   gap: 10px;
 }
 
 .search-icon {
-  color: #94a3b8;
+  color: var(--text-color-2);
   font-size: 16px;
 }
 
@@ -54,9 +54,14 @@
   flex: 1;
   background: transparent;
   border: none;
-  color: #f1f5f9;
+  color: var(--text-color);
   font-size: 13px;
   outline: none;
+}
+
+.tracker-input::placeholder {
+  color: var(--text-color-2);
+  opacity: 0.72;
 }
 
 .tracker-submit-btn {
@@ -81,9 +86,9 @@
 }
 
 .tracker-error-alert {
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: var(--danger-text);
   font-size: 13px;
   padding: 10px 14px;
   border-radius: 8px;
@@ -92,8 +97,8 @@
 }
 
 .ticket-result-box {
-  background: #1e293b;
-  border: 1px solid rgba(148, 163, 184, 0.15);
+  background: var(--primary-color);
+  border: 1px solid var(--card-border);
   border-radius: 12px;
   padding: 20px;
   animation: slide-down 0.2s ease-out;
@@ -116,14 +121,14 @@
 .ticket-ref-code {
   font-size: 12px;
   font-weight: 800;
-  color: #38bdf8;
+  color: var(--accent-color);
   letter-spacing: 1px;
 }
 
 .ticket-title-display {
   font-size: 17px;
   font-weight: 600;
-  color: #f8fafc;
+  color: var(--text-color);
   margin: 4px 0 0 0;
 }
 
@@ -228,15 +233,15 @@
 
 .ticket-meta-grid span {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--text-color-2);
   display: block;
 }
 
 .ticket-meta-grid strong {
   font-size: 13px;
-  color: #f1f5f9;
+  color: var(--text-color);
 }
 
 .status-highlight {
-  color: #10b981 !important;
+  color: var(--success-text) !important;
 }

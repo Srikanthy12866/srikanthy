@@ -23,6 +23,7 @@ import {
   FiMessageCircle,
   FiCheck,
   FiTrash2,
+  FiFileText,
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
 import { authService, ADMIN_ASSET_CATALOG, CLIENT_ASSET_CATALOG } from "../../utils/authService";
@@ -53,6 +54,9 @@ export const AdminDashboard = () => {
   const [authOverview, setAuthOverview] = useState(null);
   const [tickets, setTickets] = useState([]);
   const [contacts, setContacts] = useState([]);
+  const [grievances, setGrievances] = useState([]);
+  const [grievanceReplyDrafts, setGrievanceReplyDrafts] = useState({});
+  const [busyGrievanceId, setBusyGrievanceId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState({ show: false, variant: "info", message: "" });
 
@@ -87,11 +91,12 @@ export const AdminDashboard = () => {
     setLoading(true);
     setBanner({ show: false, variant: "info", message: "" });
     try {
-      const [dashRes, ticketsRes, contactsRes, authRes] = await Promise.all([
+      const [dashRes, ticketsRes, contactsRes, authRes, grievancesRes] = await Promise.all([
         authService.authorizedFetch(contactConfig.adminDashboardEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.adminTicketsEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.apiEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.adminAuthOverviewEndpoint, { method: "GET" }),
+        authService.authorizedFetch(contactConfig.adminGrievancesEndpoint, { method: "GET" }),
       ]);
 
       if (dashRes.status === 401 || ticketsRes.status === 401) {
@@ -137,6 +142,10 @@ export const AdminDashboard = () => {
           drafts[u.id] = { roles, assetAccess: assets };
         });
         setUserAccessDrafts(drafts);
+      }
+      if (grievancesRes && grievancesRes.ok) {
+        const gList = await grievancesRes.json();
+        setGrievances(Array.isArray(gList) ? gList : []);
       }
     } catch (err) {
       setBanner({
@@ -185,6 +194,42 @@ export const AdminDashboard = () => {
     setAuthOverview(null);
     setTickets([]);
     setContacts([]);
+    setGrievances([]);
+  };
+
+  const handleReplyGrievance = async (grievance) => {
+    const replyText = (grievanceReplyDrafts[grievance.id] || "").trim();
+    if (!replyText) {
+      setBanner({ show: true, variant: "warning", message: "Please enter a reply before closing this grievance." });
+      return;
+    }
+    setBusyGrievanceId(grievance.id);
+    try {
+      const res = await authService.authorizedFetch(
+        `${contactConfig.grievancesEndpoint}/admin/${encodeURIComponent(String(grievance.id))}/reply`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reply: replyText }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || data.error || "Failed to send grievance reply.");
+      }
+      const updated = data.grievance || { ...grievance, status: "CLOSED", adminReply: replyText };
+      setGrievances((prev) => prev.map((g) => (g.id === grievance.id ? updated : g)));
+      setGrievanceReplyDrafts((prev) => ({ ...prev, [grievance.id]: "" }));
+      setBanner({
+        show: true,
+        variant: "success",
+        message: `Grievance ${updated.grievanceCode || grievance.grievanceCode} has been replied to, emailed to ${grievance.userEmail} (${data.emailDelivered ? "delivered" : "logged/queued"}), and CLOSED.`,
+      });
+    } catch (err) {
+      setBanner({ show: true, variant: "danger", message: err.message || "Error replying to grievance." });
+    } finally {
+      setBusyGrievanceId(null);
+    }
   };
 
   const handleUpdateStatus = async (ticketId) => {
@@ -192,7 +237,7 @@ export const AdminDashboard = () => {
     if (!nextStatus) return;
     setBusyTicketId(ticketId);
     try {
-      const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${ticketId}/status`, {
+      const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${encodeURIComponent(String(ticketId))}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -228,7 +273,7 @@ export const AdminDashboard = () => {
     const label = labelOverride || highlightLabelDrafts[ticket.id] || ticket.highlightLabel || "TOP_ISSUE";
     setBusyTicketId(ticket.id);
     try {
-      const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${ticket.id}/highlight`, {
+      const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${encodeURIComponent(String(ticket.id))}/highlight`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -299,7 +344,7 @@ export const AdminDashboard = () => {
   const handleAcceptContact = async (msg) => {
     setBusyContactId(msg.id);
     try {
-      const res = await authService.authorizedFetch(`${contactConfig.apiEndpoint}/${msg.id}/accept`, {
+      const res = await authService.authorizedFetch(`${contactConfig.apiEndpoint}/${encodeURIComponent(String(msg.id))}/accept`, {
         method: "POST",
       });
       const data = await res.json().catch(() => ({}));
@@ -331,7 +376,7 @@ export const AdminDashboard = () => {
     }
     setBusyContactId(msg.id);
     try {
-      const res = await authService.authorizedFetch(`${contactConfig.apiEndpoint}/${msg.id}/reject`, {
+      const res = await authService.authorizedFetch(`${contactConfig.apiEndpoint}/${encodeURIComponent(String(msg.id))}/reject`, {
         method: "POST",
       });
       const data = await res.json().catch(() => ({}));
@@ -452,7 +497,7 @@ export const AdminDashboard = () => {
 
                 {session.isAuthenticated && !session.isAdmin && (
                   <Alert variant="warning" className="small">
-                    Currently signed in as standard user <strong>{session.user?.email}</strong> (`USER`). Please sign in with an Administrator account below.
+                    Currently signed in as standard user <strong>{session.user?.email}</strong> (USER). Please sign in with an Administrator account below.
                   </Alert>
                 )}
 
@@ -471,7 +516,8 @@ export const AdminDashboard = () => {
                       id="admin-email"
                       type="email"
                       className="form-control"
-                      placeholder="srikanthy12866@gmail.com"
+                      placeholder="admin@domain.com"
+                      autoComplete="username"
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       required
@@ -501,8 +547,7 @@ export const AdminDashboard = () => {
 
                 <div className="admin-login-meta mt-4 pt-3 border-top small text-muted">
                   <div className="mb-1">Administrator sign-in only — admin registration is disabled.</div>
-                  <div>Auth Service: <code>{contactConfig.authBaseUrl}</code></div>
-                  <div>Backend API: <code>{contactConfig.backendBaseUrl}</code></div>
+                  <div>Protected by JWT authentication and role-based access control.</div>
                 </div>
               </div>
             </Col>
@@ -612,6 +657,14 @@ export const AdminDashboard = () => {
               <FiMessageCircle /> Encrypted Chat
             </button>
           )}
+          <button
+            type="button"
+            className={`admin-tab-btn ${activeTab === "grievances" ? "active" : ""}`}
+            onClick={() => setActiveTab("grievances")}
+          >
+            <FiFileText /> Grievances
+            <span className="admin-tab-count">{grievances.length}</span>
+          </button>
         </div>
 
         {/* Client Quick Menus (Visible whenever Admin ALSO holds Client permissions) */}
@@ -1192,6 +1245,30 @@ export const AdminDashboard = () => {
                     })}
                   </div>
                 )}
+
+                {Array.isArray(authOverview?.deregisteredUsers) && authOverview.deregisteredUsers.length > 0 && (
+                  <div className="mt-4 pt-3 border-top">
+                    <h6 className="fw-bold mb-2">
+                      Deregistered Users Archive ({authOverview.deregisteredUsersCount ?? authOverview.deregisteredUsers.length})
+                    </h6>
+                    <div className="d-flex flex-column gap-2">
+                      {authOverview.deregisteredUsers.map((du) => (
+                        <div key={du.id} className="admin-ticket-item py-2 px-3">
+                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div>
+                              <strong>{du.name}</strong> <code className="ms-1">orig #{du.originalUserId ?? "—"}</code>
+                              <div className="small text-muted">{du.email}</div>
+                            </div>
+                            <div className="text-end small text-muted">
+                              <div>Deregistered: {formatTimestamp(du.deregisteredAt)}</div>
+                              {du.reason && <div>Reason: {du.reason}</div>}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </Col>
           </Row>
@@ -1286,6 +1363,96 @@ export const AdminDashboard = () => {
         ============================================================ */}
         {activeTab === "chat" && (
           <EncryptedChatPanel embedded initialParticipantEmail={chatTargetEmail} />
+        )}
+
+        {/* ============================================================
+            TAB 6: USER GRIEVANCES (REPLY, EMAIL & AUTO-CLOSE)
+        ============================================================ */}
+        {activeTab === "grievances" && (
+          <div className="admin-panel">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h5 className="admin-panel-title mb-1">
+                  <FiFileText /> User Grievances ({grievances.length})
+                </h5>
+                <p className="text-muted small mb-0">
+                  Reply to any open grievance below. Submitting your response automatically emails the user and marks the grievance as <strong>CLOSED</strong>.
+                </p>
+              </div>
+              <Badge bg="secondary">
+                {grievances.filter((g) => g.status !== "CLOSED").length} Open ·{" "}
+                {grievances.filter((g) => g.status === "CLOSED").length} Closed
+              </Badge>
+            </div>
+
+            {grievances.length === 0 ? (
+              <div className="text-center py-4 text-muted">No user grievances have been filed yet.</div>
+            ) : (
+              <div className="d-flex flex-column gap-3">
+                {grievances.map((g) => {
+                  const isClosed = (g.status || "").toUpperCase() === "CLOSED";
+                  return (
+                    <div key={g.id} className="admin-ticket-item">
+                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                        <div className="d-flex align-items-center gap-2 flex-wrap">
+                          <code className="admin-code-pill">{g.grievanceCode}</code>
+                          <Badge bg="secondary">{g.category || "General"}</Badge>
+                          <Badge bg={isClosed ? "success" : "warning"} text={isClosed ? undefined : "dark"}>
+                            {isClosed ? "CLOSED" : "OPEN"}
+                          </Badge>
+                        </div>
+                        <span className="small text-muted">{formatTimestamp(g.createdAt)}</span>
+                      </div>
+
+                      <h6 className="fw-bold mb-1">{g.subject}</h6>
+                      <div className="small text-muted mb-2">
+                        Filed by: <strong>{g.userName}</strong> ({g.userEmail})
+                      </div>
+                      <p className="small mb-3">{g.description}</p>
+
+                      {isClosed ? (
+                        <div className="p-3 rounded-3 border border-success-subtle bg-success bg-opacity-10 small">
+                          <div className="fw-semibold mb-1">
+                            Admin Response Sent via Email &amp; Closed ({formatTimestamp(g.repliedAt)})
+                          </div>
+                          <div>{g.adminReply}</div>
+                        </div>
+                      ) : (
+                        <div className="pt-2 border-top">
+                          <label className="form-label small fw-semibold mb-1">
+                            Administrator Reply (will be emailed to {g.userEmail} &amp; close grievance)
+                          </label>
+                          <textarea
+                            className="form-control form-control-sm mb-2"
+                            rows="3"
+                            placeholder="Write your official resolution response..."
+                            value={grievanceReplyDrafts[g.id] || ""}
+                            onChange={(e) =>
+                              setGrievanceReplyDrafts((prev) => ({ ...prev, [g.id]: e.target.value }))
+                            }
+                            disabled={busyGrievanceId === g.id}
+                          />
+                          <div className="d-flex justify-content-end">
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              disabled={busyGrievanceId === g.id || !(grievanceReplyDrafts[g.id] || "").trim()}
+                              onClick={() => handleReplyGrievance(g)}
+                            >
+                              <FiSend className="me-1" />
+                              {busyGrievanceId === g.id
+                                ? "Sending Email & Closing…"
+                                : "Send Reply via Email & Close Grievance"}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         )}
       </Container>
     </HelmetProvider>

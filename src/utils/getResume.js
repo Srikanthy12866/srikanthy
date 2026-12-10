@@ -34,7 +34,11 @@ export async function triggerResumeDownload(defaultFilename = 'Srikanth_Yepalagu
     if (disposition && disposition.includes('filename=')) {
       const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
       if (match && match[1]) {
-        filename = match[1].replace(/['"]/g, '').trim();
+        const sanitized = match[1]
+          .replace(/['"]/g, '')
+          .replace(/[/\\<>:"|?*\x00-\x1f]/g, '_')
+          .trim();
+        if (sanitized) filename = sanitized;
       }
     }
 
@@ -49,6 +53,6 @@ export async function triggerResumeDownload(defaultFilename = 'Srikanth_Yepalagu
     window.URL.revokeObjectURL(blobUrl);
   } catch (err) {
     console.warn('Direct stream fallback for resume:', err);
-    window.open(getResumeDownloadUrl(), '_blank');
+    window.open(getResumeDownloadUrl(), '_blank', 'noopener,noreferrer');
   }
 }
