@@ -31,7 +31,7 @@ import {
 
 export const ContactUs = () => {
   const { t } = useTranslation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   // Centralized Auth Session State
   const [authSession, setAuthSession] = useState(() => authService.getSession());
   const isAuthenticated = authSession.isAuthenticated;
@@ -46,15 +46,25 @@ export const ContactUs = () => {
     return allowed.includes(initial) ? initial : isAdmin ? "registry" : "contact";
   });
 
+  const selectTab = (nextTab) => {
+    setActiveTab(nextTab);
+    setAlert({ show: false });
+    setSearchParams({ tab: nextTab }, { replace: true });
+  };
+
   useEffect(() => {
     const tabParam = searchParams.get("tab");
     const allowed = isAdmin ? ["ticket", "registry"] : ["contact", "collab", "ticket", "registry", "grievance"];
     if (tabParam && allowed.includes(tabParam)) {
       setActiveTab(tabParam);
-    } else if (isAdmin && !allowed.includes(activeTab)) {
-      setActiveTab("registry");
     }
-  }, [searchParams, isAdmin, activeTab]);
+  }, [searchParams, isAdmin]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      setActiveTab((prev) => (["ticket", "registry"].includes(prev) ? prev : "registry"));
+    }
+  }, [isAdmin]);
 
   // Direct Contact State
   const [contactData, setContactData] = useState({
@@ -742,7 +752,7 @@ ${collabData.proposal}
               <button
                 type="button"
                 className={`contact-mode-btn ${activeTab === "contact" ? "active" : ""}`}
-                onClick={() => { setActiveTab("contact"); setAlert({ show: false }); }}
+                onClick={() => selectTab("contact")}
               >
                 <FiMessageSquare className="me-2" />
                 <span>Direct Message</span>
@@ -751,7 +761,7 @@ ${collabData.proposal}
               <button
                 type="button"
                 className={`contact-mode-btn ${activeTab === "collab" ? "active" : ""}`}
-                onClick={() => { setActiveTab("collab"); setAlert({ show: false }); }}
+                onClick={() => selectTab("collab")}
               >
                 <FiBriefcase className="me-2" />
                 <span>Commercial Collaboration</span>
@@ -763,7 +773,7 @@ ${collabData.proposal}
           <button
             type="button"
             className={`contact-mode-btn ${activeTab === "ticket" ? "active" : ""}`}
-            onClick={() => { setActiveTab("ticket"); setAlert({ show: false }); }}
+            onClick={() => selectTab("ticket")}
           >
             <FiLifeBuoy className="me-2" />
             <span>Submit Ticket</span>
@@ -772,7 +782,7 @@ ${collabData.proposal}
           <button
             type="button"
             className={`contact-mode-btn ${activeTab === "registry" ? "active" : ""}`}
-            onClick={() => { setActiveTab("registry"); setAlert({ show: false }); }}
+            onClick={() => selectTab("registry")}
           >
             <FiList className="me-2" />
             <span>{isAdmin ? "All Tickets & Status" : "My Tickets & Status"}</span>
@@ -787,7 +797,7 @@ ${collabData.proposal}
             <button
               type="button"
               className={`contact-mode-btn ${activeTab === "grievance" ? "active" : ""}`}
-              onClick={() => { setActiveTab("grievance"); setAlert({ show: false }); }}
+              onClick={() => selectTab("grievance")}
             >
               <FiFileText className="me-2" />
               <span>File Grievance</span>
