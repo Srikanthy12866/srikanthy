@@ -26,7 +26,7 @@ import {
   FiFileText,
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
-import { authService, ADMIN_ASSET_CATALOG, CLIENT_ASSET_CATALOG } from "../../utils/authService";
+import { authService, formatLastSeen, ADMIN_ASSET_CATALOG, CLIENT_ASSET_CATALOG } from "../../utils/authService";
 import { EncryptedChatPanel } from "../chat";
 import "./style.css";
 
@@ -449,6 +449,34 @@ export const AdminDashboard = () => {
       await loadAllAdminData();
     } catch (err) {
       setBanner({ show: true, variant: "danger", message: err.message });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleDeleteUser = async (user) => {
+    if (!user?.id) return;
+    if (
+      !window.confirm(
+        `Permanently delete user ${user.name} (${user.email})?\n\nAll of their website data (chats, tickets, contacts, grievances, tasks) will be purged, their details will be archived in deregistered_users, and a confirmation email will be sent.`
+      )
+    ) {
+      return;
+    }
+    const reason = window.prompt("Optional reason for deleting this user (leave blank to skip):", "") || "";
+    setBusyUserId(user.id);
+    try {
+      const res = await authService.deleteUserByAdmin(user.id, reason);
+      setBanner({
+        show: true,
+        variant: "info",
+        message:
+          res.message ||
+          `Deleted user ${user.email}, purged all associated data, and archived details in deregistered_users.`,
+      });
+      await loadAllAdminData();
+    } catch (err) {
+      setBanner({ show: true, variant: "danger", message: err.message || "Failed to delete user." });
     } finally {
       setBusyUserId(null);
     }
@@ -1166,7 +1194,12 @@ export const AdminDashboard = () => {
                         <div key={u.id || u.email} className="admin-ticket-item">
                           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                             <div>
-                              <strong>{u.name}</strong> <code className="ms-1">#{u.id}</code>
+                              <div className="d-flex align-items-center gap-2 flex-wrap">
+                                <strong>{u.name}</strong> <code className="ms-1">#{u.id}</code>
+                                <Badge bg={u.online ? "success" : "secondary"} className="fw-normal">
+                                  {formatLastSeen(u.lastActiveAt, u.online)}
+                                </Badge>
+                              </div>
                               <div className="small text-muted">{u.email}</div>
                             </div>
                             <div className="d-flex align-items-center gap-2 flex-wrap">
@@ -1205,6 +1238,20 @@ export const AdminDashboard = () => {
                               >
                                 {busyUserId === u.id ? "Saving…" : "Save Access"}
                               </Button>
+                              {!(authOverview?.configuredAdminEmails || []).includes((u.email || "").toLowerCase()) &&
+                                (u.email || "").toLowerCase() !== (session.user?.email || "").toLowerCase() && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline-danger"
+                                    className="py-0 px-2"
+                                    disabled={busyUserId === u.id}
+                                    onClick={() => handleDeleteUser(u)}
+                                    title={`Permanently delete ${u.email} and all associated data`}
+                                  >
+                                    <FiTrash2 size={12} className="me-1" />
+                                    Delete
+                                  </Button>
+                                )}
                             </div>
                           </div>
 

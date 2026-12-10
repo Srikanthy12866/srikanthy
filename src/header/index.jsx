@@ -15,6 +15,27 @@ const Headermain = () => {
     return unsubscribe;
   }, []);
 
+  // WhatsApp-style live presence heartbeat for every authenticated user and admin
+  useEffect(() => {
+    if (!session.isAuthenticated) return undefined;
+
+    const beat = () => {
+      if (document.visibilityState !== "hidden") {
+        authService.sendPresenceHeartbeat();
+      }
+    };
+    beat();
+    const timer = setInterval(beat, 30000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") beat();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [session.isAuthenticated, session.user?.email]);
+
   const canAccessChat =
     !session.isAuthenticated ||
     session.hasAssetAccess("asset:chat:client") ||

@@ -148,6 +148,38 @@ async function parseJsonSafely(response) {
   }
 }
 
+export function formatLastSeen(lastActiveAt, online = false) {
+  if (online) return "Online";
+  if (!lastActiveAt) return "Offline";
+  try {
+    const date = new Date(lastActiveAt);
+    if (Number.isNaN(date.getTime())) return "Offline";
+    const now = new Date();
+    const diffSec = Math.floor((now.getTime() - date.getTime()) / 1000);
+    if (diffSec >= -10 && diffSec <= 75) return "Online";
+
+    const timeStr = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const sameDay =
+      date.getFullYear() === now.getFullYear() &&
+      date.getMonth() === now.getMonth() &&
+      date.getDate() === now.getDate();
+    if (sameDay) return `last seen today at ${timeStr}`;
+
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const isYesterday =
+      date.getFullYear() === yesterday.getFullYear() &&
+      date.getMonth() === yesterday.getMonth() &&
+      date.getDate() === yesterday.getDate();
+    if (isYesterday) return `last seen yesterday at ${timeStr}`;
+
+    const dateStr = date.toLocaleDateString([], { day: "numeric", month: "short" });
+    return `last seen ${dateStr} at ${timeStr}`;
+  } catch {
+    return "Offline";
+  }
+}
+
 export const authService = {
   getSession() {
     const { token, refreshToken, user } = readState();
@@ -375,6 +407,20 @@ export const authService = {
     return data;
   },
 
+  async deleteUserByAdmin(userId, reason = "") {
+    const safeUserId = encodeURIComponent(String(userId));
+    const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/admin/users/${safeUserId}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: reason ? reason.trim() : "" }),
+    });
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      throw new Error(data.message || data.error || "Failed to delete user account.");
+    }
+    return data;
+  },
+
   async logout() {
     const { token } = readState();
     this.clearSession();
@@ -405,6 +451,47 @@ export const authService = {
     }
     this.clearSession();
     return data;
+  },
+
+  async sendPresenceHeartbeat() {
+    if (!readState().token) return null;
+    try {
+      const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/presence/heartbeat`, {
+        method: "POST",
+      });
+      if (!res.ok) return null;
+      return await parseJsonSafely(res);
+    } catch {
+      return null;
+    }
+  },
+
+  async getPresenceStatus(email = "admin") {
+    if (!readState().token) return null;
+    try {
+      const q = email ? `?email=${encodeURIComponent(String(email))}` : "";
+      const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/presence/status${q}`, {
+        method: "GET",
+      });
+      if (!res.ok) return null;
+      return await parseJsonSafely(res);
+    } catch {
+      return null;
+    }
+  },
+
+  async getAllUsersPresence() {
+    if (!readState().token) return {};
+    try {
+      const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/presence/all`, {
+        method: "GET",
+      });
+      if (!res.ok) return {};
+      const data = await parseJsonSafely(res);
+      return data && typeof data === "object" ? data : {};
+    } catch {
+      return {};
+    }
   },
 
   async authorizedFetch(url, options = {}) {

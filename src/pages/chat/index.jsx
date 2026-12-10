@@ -16,7 +16,7 @@ import {
   FiAlertTriangle,
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
-import { authService } from "../../utils/authService";
+import { authService, formatLastSeen } from "../../utils/authService";
 import "./style.css";
 
 const fmtTime = (val) => {
@@ -58,6 +58,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
   const [newChatEmail, setNewChatEmail] = useState(initialParticipantEmail);
   const [deletingThread, setDeletingThread] = useState(false);
   const [permanentlyRemoved, setPermanentlyRemoved] = useState(false);
+  const [adminPresence, setAdminPresence] = useState(null);
+  const [usersPresence, setUsersPresence] = useState({});
   const [banner, setBanner] = useState({ show: false, variant: "info", message: "" });
   const endRef = useRef(null);
 
@@ -143,11 +145,24 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     }
   };
 
+  const loadPresence = useCallback(async () => {
+    if (!authService.getSession().isAuthenticated) return;
+    if (isAdmin) {
+      const map = await authService.getAllUsersPresence();
+      setUsersPresence(map || {});
+    } else {
+      const status = await authService.getPresenceStatus("admin");
+      if (status) setAdminPresence(status);
+    }
+  }, [isAdmin]);
+
   useEffect(() => {
     if (!isAuthenticated) {
       setThreads([]);
       setActiveThread(null);
       setMessages([]);
+      setAdminPresence(null);
+      setUsersPresence({});
       return undefined;
     }
 
@@ -156,6 +171,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     } else {
       loadUserChat();
     }
+    loadPresence();
 
     const timer = setInterval(() => {
       if (isAdmin) {
@@ -166,10 +182,11 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       } else {
         loadUserChat(true);
       }
+      loadPresence();
     }, 8000);
 
     return () => clearInterval(timer);
-  }, [isAuthenticated, isAdmin, activeThread?.id, loadAdminThreads, loadUserChat]);
+  }, [isAuthenticated, isAdmin, activeThread?.id, loadAdminThreads, loadUserChat, loadPresence]);
 
   useEffect(() => {
     if (isAdmin && initialParticipantEmail) {
@@ -456,23 +473,37 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                 {threads.length === 0 ? (
                   <div className="small text-muted py-3 text-center">No chat threads yet.</div>
                 ) : (
-                  threads.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      className={`chat-thread-item ${activeThread?.id === t.id ? "active" : ""}`}
-                      onClick={() => loadAdminThreadMessages(t.id)}
-                    >
-                      <div className="d-flex justify-content-between align-items-center w-100">
-                        <strong className="text-truncate">{t.participantName || t.participantEmail}</strong>
-                        {t.unreadByAdmin > 0 && <Badge bg="danger" pill>{t.unreadByAdmin}</Badge>}
-                      </div>
-                      <div className="small opacity-75 text-truncate">{t.participantEmail}</div>
-                      <div className="chat-thread-fp">
-                        <FiKey size={10} /> Key FP: <code>{t.keyFingerprint || "—"}</code>
-                      </div>
-                    </button>
-                  ))
+                  threads.map((t) => {
+                    const p = usersPresence[(t.participantEmail || "").toLowerCase()];
+                    const isOnline = Boolean(p?.online);
+                    const statusLabel = formatLastSeen(p?.lastActiveAt, isOnline);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`chat-thread-item ${activeThread?.id === t.id ? "active" : ""}`}
+                        onClick={() => loadAdminThreadMessages(t.id)}
+                      >
+                        <div className="d-flex justify-content-between align-items-center w-100">
+                          <strong className="text-truncate d-inline-flex align-items-center gap-2">
+                            <span
+                              className={`presence-dot ${isOnline ? "is-online" : "is-offline"}`}
+                              title={statusLabel}
+                            />
+                            <span className="text-truncate">{t.participantName || t.participantEmail}</span>
+                          </strong>
+                          {t.unreadByAdmin > 0 && <Badge bg="danger" pill>{t.unreadByAdmin}</Badge>}
+                        </div>
+                        <div className={`chat-presence-sub ${isOnline ? "is-online" : ""}`}>
+                          {statusLabel}
+                        </div>
+                        <div className="small opacity-75 text-truncate">{t.participantEmail}</div>
+                        <div className="chat-thread-fp">
+                          <FiKey size={10} /> Key FP: <code>{t.keyFingerprint || "—"}</code>
+                        </div>
+                      </button>
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -481,7 +512,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
 
         <Col lg={isAdmin ? 8 : 12}>
           <div className="chat-main-panel">
-            {/* Encryption Header */}
+            {/* Encryption & WhatsApp-Style Presence Header */}
             <div className="chat-panel-header">
               <div>
                 <div className="d-flex align-items-center gap-2 flex-wrap">
@@ -494,6 +525,22 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                       : "Direct Encrypted Chat with Srikanth (Admin)"}
                   </strong>
                 </div>
+                {(() => {
+                  const activePresence = isAdmin
+                    ? activeThread
+                      ? usersPresence[(activeThread.participantEmail || "").toLowerCase()]
+                      : null
+                    : adminPresence;
+                  if (isAdmin && !activeThread) return null;
+                  const online = Boolean(activePresence?.online);
+                  const text = formatLastSeen(activePresence?.lastActiveAt, online);
+                  return (
+                    <div className={`chat-header-presence mt-1 ${online ? "is-online" : ""}`}>
+                      <span className={`presence-dot ${online ? "is-online" : "is-offline"}`} />
+                      <span>{text}</span>
+                    </div>
+                  );
+                })()}
                 {activeThread && (
                   <div className="chat-enc-meta mt-1">
                     <span className="chat-enc-pill">
