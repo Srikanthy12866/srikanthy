@@ -47,6 +47,7 @@
   pointer-events: none !important;
 }
 
+.theme-effect-light,
 .theme-effect-cream {
   z-index: 3;
 }

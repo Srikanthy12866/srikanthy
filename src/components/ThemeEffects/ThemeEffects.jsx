@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Particles, ParticlesProvider } from "@tsparticles/react";
 import { loadSlim } from "@tsparticles/slim";
-import { createFallingSnow } from "@fluritheme/falling-snow";
+import Snowfall from "react-snowfall";
 import { FallingLeaves } from "falling-leaves/react";
 import "./style.css";
 
@@ -106,37 +106,31 @@ const DarkConstellation = () => {
 };
 
 const LightSnowfall = () => {
-  useEffect(() => {
-    if (typeof window === "undefined") return undefined;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (reduced) return undefined;
+  const reduced =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
-    const snow = createFallingSnow({
-      amount: 0.75,
-      size: 0.9,
-      speed: 0.85,
-      wind: 0.15,
-      style: "mixed",
-      color: "#bae6fd",
-      settle: true,
-      surfaces: "h1, h2, .content-card, .product-card, .hero-photo-frame",
-      depth: 10,
-      ground: true,
-      melt: 60,
-      interactive: true,
-      zIndex: 3,
-    });
+  if (reduced) return null;
 
-    return () => {
-      try {
-        snow.destroy();
-      } catch {
-        // Ignore cleanup errors on fast switches
-      }
-    };
-  }, []);
-
-  return null;
+  return (
+    <div className="theme-effect-layer theme-effect-light" aria-hidden="true">
+      <Snowfall
+        color="#93c5fd"
+        snowflakeCount={95}
+        radius={[1.4, 4.2]}
+        speed={[0.6, 2.0]}
+        wind={[-0.4, 1.2]}
+        style={{
+          position: "fixed",
+          width: "100vw",
+          height: "100vh",
+          inset: 0,
+          pointerEvents: "none",
+          zIndex: 3,
+        }}
+      />
+    </div>
+  );
 };
 
 const CreamAutumnLeaves = () => {
@@ -193,7 +187,7 @@ export const ThemeEffects = () => {
       <div className={`theme-atmosphere theme-atmosphere-${theme}`} aria-hidden="true" />
 
       {theme === "dark" && <DarkConstellation />}
-      {/* {theme === "light" && <LightSnowfall />} */}
+      {theme === "light" && <LightSnowfall />}
       {theme === "cream" && <CreamAutumnLeaves />}
     </>
   );
