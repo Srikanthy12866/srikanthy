@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import "./style.css";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { meta, contactConfig } from "../../content_option";
 import { authService } from "../../utils/authService";
@@ -29,8 +29,19 @@ import {
 
 export const ContactUs = () => {
   const { t } = useTranslation();
+  const [searchParams] = useSearchParams();
   // Tabs: "contact" | "collab" | "ticket" | "registry"
-  const [activeTab, setActiveTab] = useState("contact");
+  const [activeTab, setActiveTab] = useState(() => {
+    const initial = searchParams.get("tab");
+    return ["contact", "collab", "ticket", "registry"].includes(initial) ? initial : "contact";
+  });
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    if (tabParam && ["contact", "collab", "ticket", "registry"].includes(tabParam)) {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams]);
 
   // Centralized Auth Session State
   const [authSession, setAuthSession] = useState(() => authService.getSession());

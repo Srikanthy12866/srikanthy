@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import "./style.css";
 import { Link } from "react-router-dom";
-import { FiShield, FiMessageCircle } from "react-icons/fi";
+import { FiShield, FiMessageCircle, FiList } from "react-icons/fi";
 import { logotext, contactConfig } from "../content_option";
 import Themetoggle from "../components/themetoggle";
 import { authService } from "../utils/authService";
@@ -15,8 +15,13 @@ const Headermain = () => {
     return unsubscribe;
   }, []);
 
+  const canAccessChat =
+    !session.isAuthenticated ||
+    session.hasAssetAccess("asset:chat:client") ||
+    session.hasAssetAccess("asset:chat:admin");
+
   useEffect(() => {
-    if (!session.isAuthenticated) {
+    if (!session.isAuthenticated || !canAccessChat) {
       setUnreadChat(0);
       return undefined;
     }
@@ -42,7 +47,17 @@ const Headermain = () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [session.isAuthenticated, session.user?.email]);
+  }, [session.isAuthenticated, session.user?.email, canAccessChat]);
+
+  const showClientTicketsMenu =
+    session.isAuthenticated &&
+    (session.hasClientAccess || session.hasAssetAccess("asset:tickets:client"));
+  const showClientChatMenu =
+    !session.isAuthenticated ||
+    session.hasClientAccess ||
+    session.hasAssetAccess("asset:chat:client");
+  const showAdminConsoleMenu =
+    !session.isAuthenticated || session.hasAdminAccess;
 
   return (
     <>
@@ -51,28 +66,65 @@ const Headermain = () => {
           <Link className="navbar-brand nav_ac" to="/">
             {logotext}
           </Link>
-          <div className="d-flex align-items-center gap-2">
-            <Link
-              to="/chat"
-              className="header-admin-pill"
-              title="Encrypted Direct Chat"
-            >
-              <FiMessageCircle size={15} />
-              <span>Chat</span>
-              {unreadChat > 0 && (
-                <span className="badge bg-danger rounded-pill" style={{ fontSize: "0.7rem" }}>
-                  {unreadChat}
+          <div className="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+            {/* Client Menus: Visible to Clients AND to Admins who have Client permissions */}
+            {showClientTicketsMenu && (
+              <Link
+                to="/contact?tab=registry"
+                className="header-admin-pill"
+                title="Client Menu: My Tickets & Status"
+              >
+                <FiList size={15} />
+                <span className="d-none d-sm-inline">My Tickets</span>
+              </Link>
+            )}
+
+            {showClientChatMenu && (
+              <Link
+                to="/chat"
+                className="header-admin-pill"
+                title={
+                  session.hasAdminAccess && session.hasClientAccess
+                    ? "Encrypted Chat (Admin & Client Access)"
+                    : "Client Menu: Encrypted Direct Chat"
+                }
+              >
+                <FiMessageCircle size={15} />
+                <span className="d-none d-sm-inline">
+                  {session.isAuthenticated && session.hasClientAccess ? "Client Chat" : "Chat"}
                 </span>
-              )}
-            </Link>
-            <Link
-              to="/admin"
-              className={`header-admin-pill ${session.isAdmin ? "is-admin-active" : ""}`}
-              title={session.isAdmin ? "Open Admin Dashboard" : "Login as Administrator"}
-            >
-              <FiShield size={15} />
-              <span>{session.isAdmin ? "Admin Console" : "Admin Login"}</span>
-            </Link>
+                {unreadChat > 0 && (
+                  <span className="badge bg-danger rounded-pill" style={{ fontSize: "0.7rem" }}>
+                    {unreadChat}
+                  </span>
+                )}
+              </Link>
+            )}
+
+            {/* Admin Menu: Visible to Guests (Admin Login) and Admins */}
+            {showAdminConsoleMenu && (
+              <Link
+                to="/admin"
+                className={`header-admin-pill ${session.hasAdminAccess ? "is-admin-active" : ""}`}
+                title={
+                  session.hasAdminAccess
+                    ? session.hasClientAccess
+                      ? "Admin Console (Active Access: ADMIN + CLIENT)"
+                      : "Admin Console (Active Access: ADMIN)"
+                    : "Login as Administrator"
+                }
+              >
+                <FiShield size={15} />
+                <span>
+                  {session.hasAdminAccess
+                    ? session.hasClientAccess
+                      ? "Admin + Client"
+                      : "Admin Console"
+                    : "Admin Login"}
+                </span>
+              </Link>
+            )}
+
             <Themetoggle />
           </div>
         </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { Link } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { Container, Row, Col, Alert, Button, Badge } from "react-bootstrap";
 import {
@@ -24,7 +25,7 @@ import {
   FiTrash2,
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
-import { authService } from "../../utils/authService";
+import { authService, ADMIN_ASSET_CATALOG, CLIENT_ASSET_CATALOG } from "../../utils/authService";
 import { EncryptedChatPanel } from "../chat";
 import "./style.css";
 
@@ -65,6 +66,9 @@ export const AdminDashboard = () => {
   const [versionDrafts, setVersionDrafts] = useState({});
   const [busyTicketId, setBusyTicketId] = useState(null);
   const [busyContactId, setBusyContactId] = useState(null);
+  const [busyUserId, setBusyUserId] = useState(null);
+  const [userAccessDrafts, setUserAccessDrafts] = useState({});
+  const [expandedUserId, setExpandedUserId] = useState(null);
   const [chatTargetEmail, setChatTargetEmail] = useState("");
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
@@ -120,7 +124,19 @@ export const AdminDashboard = () => {
         setContacts(Array.isArray(cList) ? cList : []);
       }
       if (authRes.ok) {
-        setAuthOverview(await authRes.json());
+        const overview = await authRes.json();
+        setAuthOverview(overview);
+        const drafts = {};
+        (overview.users || []).forEach((u) => {
+          const roles = Array.isArray(u.roles) && u.roles.length > 0 ? u.roles : [u.role || "CLIENT"];
+          const assets = Array.isArray(u.assetAccess)
+            ? u.assetAccess
+            : Array.isArray(u.permissions)
+            ? u.permissions
+            : [];
+          drafts[u.id] = { roles, assetAccess: assets };
+        });
+        setUserAccessDrafts(drafts);
       }
     } catch (err) {
       setBanner({
@@ -335,6 +351,64 @@ export const AdminDashboard = () => {
     }
   };
 
+  const toggleUserRoleDraft = (userId, roleName) => {
+    setUserAccessDrafts((prev) => {
+      const current = prev[userId] || { roles: ["CLIENT"], assetAccess: [] };
+      const hasRole = current.roles.includes(roleName);
+      const nextRoles = hasRole
+        ? current.roles.filter((r) => r !== roleName)
+        : [...current.roles, roleName];
+      const safeRoles = nextRoles.length > 0 ? nextRoles : [roleName];
+
+      // Auto-add or remove the corresponding default API assetAccess set when toggling a role
+      const roleAssets =
+        roleName === "ADMIN"
+          ? ADMIN_ASSET_CATALOG.map((a) => a.key)
+          : CLIENT_ASSET_CATALOG.map((a) => a.key);
+      const nextAssets = hasRole
+        ? current.assetAccess.filter((a) => !roleAssets.includes(a))
+        : Array.from(new Set([...current.assetAccess, ...roleAssets]));
+
+      return {
+        ...prev,
+        [userId]: { roles: safeRoles, assetAccess: nextAssets },
+      };
+    });
+  };
+
+  const toggleUserAssetDraft = (userId, assetKey) => {
+    setUserAccessDrafts((prev) => {
+      const current = prev[userId] || { roles: ["CLIENT"], assetAccess: [] };
+      const exists = current.assetAccess.includes(assetKey);
+      const nextAssets = exists
+        ? current.assetAccess.filter((a) => a !== assetKey)
+        : [...current.assetAccess, assetKey];
+      return {
+        ...prev,
+        [userId]: { ...current, assetAccess: nextAssets },
+      };
+    });
+  };
+
+  const handleSaveUserAccess = async (user) => {
+    const draft = userAccessDrafts[user.id];
+    if (!draft) return;
+    setBusyUserId(user.id);
+    try {
+      const updated = await authService.updateUserAccess(user.id, draft.roles, draft.assetAccess);
+      setBanner({
+        show: true,
+        variant: "success",
+        message: `Updated access for ${updated.email}: Roles [${(updated.roles || []).join(", ")}], ${(updated.assetAccess || []).length} API asset permissions active.`,
+      });
+      await loadAllAdminData();
+    } catch (err) {
+      setBanner({ show: true, variant: "danger", message: err.message });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
   const filteredTickets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tickets.filter((t) => {
@@ -488,47 +562,77 @@ export const AdminDashboard = () => {
           </Alert>
         )}
 
-        {/* Section Tabs */}
-        <div className="admin-tabs-bar mb-4">
-          <button
-            type="button"
-            className={`admin-tab-btn ${activeTab === "overview" ? "active" : ""}`}
-            onClick={() => setActiveTab("overview")}
-          >
-            <FiBarChart2 /> Overview &amp; Analytics
-          </button>
-          <button
-            type="button"
-            className={`admin-tab-btn ${activeTab === "tickets" ? "active" : ""}`}
-            onClick={() => setActiveTab("tickets")}
-          >
-            <FiLayers /> All Tickets &amp; Highlights
-            <span className="admin-tab-count">{tickets.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`admin-tab-btn ${activeTab === "access" ? "active" : ""}`}
-            onClick={() => setActiveTab("access")}
-          >
-            <FiKey /> Access Details &amp; Users
-            <span className="admin-tab-count">{authOverview?.totalUsers ?? "—"}</span>
-          </button>
-          <button
-            type="button"
-            className={`admin-tab-btn ${activeTab === "contacts" ? "active" : ""}`}
-            onClick={() => setActiveTab("contacts")}
-          >
-            <FiMail /> Contact Inquiries
-            <span className="admin-tab-count">{contacts.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`admin-tab-btn ${activeTab === "chat" ? "active" : ""}`}
-            onClick={() => setActiveTab("chat")}
-          >
-            <FiMessageCircle /> Encrypted Chat
-          </button>
+        {/* Section Tabs (Admin Menus gated by per-API assetAccess) */}
+        <div className="admin-tabs-bar mb-3">
+          {session.hasAssetAccess("asset:admin:dashboard") && (
+            <button
+              type="button"
+              className={`admin-tab-btn ${activeTab === "overview" ? "active" : ""}`}
+              onClick={() => setActiveTab("overview")}
+            >
+              <FiBarChart2 /> Overview &amp; Analytics
+            </button>
+          )}
+          {session.hasAssetAccess("asset:tickets:admin") && (
+            <button
+              type="button"
+              className={`admin-tab-btn ${activeTab === "tickets" ? "active" : ""}`}
+              onClick={() => setActiveTab("tickets")}
+            >
+              <FiLayers /> All Tickets &amp; Highlights
+              <span className="admin-tab-count">{tickets.length}</span>
+            </button>
+          )}
+          {session.hasAssetAccess("asset:admin:users") && (
+            <button
+              type="button"
+              className={`admin-tab-btn ${activeTab === "access" ? "active" : ""}`}
+              onClick={() => setActiveTab("access")}
+            >
+              <FiKey /> Access Details &amp; Users
+              <span className="admin-tab-count">{authOverview?.totalUsers ?? "—"}</span>
+            </button>
+          )}
+          {session.hasAssetAccess("asset:contacts:admin") && (
+            <button
+              type="button"
+              className={`admin-tab-btn ${activeTab === "contacts" ? "active" : ""}`}
+              onClick={() => setActiveTab("contacts")}
+            >
+              <FiMail /> Contact Inquiries
+              <span className="admin-tab-count">{contacts.length}</span>
+            </button>
+          )}
+          {session.hasAssetAccess("asset:chat:admin") && (
+            <button
+              type="button"
+              className={`admin-tab-btn ${activeTab === "chat" ? "active" : ""}`}
+              onClick={() => setActiveTab("chat")}
+            >
+              <FiMessageCircle /> Encrypted Chat
+            </button>
+          )}
         </div>
+
+        {/* Client Quick Menus (Visible whenever Admin ALSO holds Client permissions) */}
+        {session.hasClientAccess && (
+          <div className="d-flex align-items-center flex-wrap gap-2 mb-4 p-2 px-3 rounded-3 border border-info-subtle bg-info bg-opacity-10">
+            <span className="small fw-semibold text-info me-1">Client Menus (Dual Access Active):</span>
+            {session.hasAssetAccess("asset:tickets:client") && (
+              <Link to="/contact?tab=registry" className="btn btn-sm btn-outline-info py-0 px-2">
+                My Tickets &amp; Status
+              </Link>
+            )}
+            {session.hasAssetAccess("asset:chat:client") && (
+              <Link to="/chat" className="btn btn-sm btn-outline-info py-0 px-2">
+                Client Direct Chat
+              </Link>
+            )}
+            <Link to="/products" className="btn btn-sm btn-outline-info py-0 px-2">
+              Products &amp; Issues
+            </Link>
+          </div>
+        )}
 
         {/* ============================================================
             TAB 1: OVERVIEW & ANALYTICS
@@ -924,7 +1028,18 @@ export const AdminDashboard = () => {
                   </div>
                   <div className="kv-row">
                     <span>Assigned Roles</span>
-                    <code>{(accessDetails.roles || ["ROLE_ADMIN", "ROLE_USER"]).join(", ")}</code>
+                    <code>{(session.roles || accessDetails.roles || []).join(", ") || "ADMIN"}</code>
+                  </div>
+                  <div className="kv-row">
+                    <span>Menu Accessibility</span>
+                    <div className="d-flex gap-1">
+                      <Badge bg={session.hasAdminAccess ? "success" : "secondary"}>
+                        Admin Menus: {session.hasAdminAccess ? "ON" : "OFF"}
+                      </Badge>
+                      <Badge bg={session.hasClientAccess ? "info" : "secondary"} text={session.hasClientAccess ? "dark" : undefined}>
+                        Client Menus: {session.hasClientAccess ? "ON" : "OFF"}
+                      </Badge>
+                    </div>
                   </div>
                   <div className="kv-row">
                     <span>JWT Issuer</span>
@@ -957,9 +1072,11 @@ export const AdminDashboard = () => {
                 </div>
 
                 <div className="mt-3 pt-3 border-top">
-                  <div className="small fw-semibold text-muted mb-2">GRANTED PERMISSIONS</div>
+                  <div className="small fw-semibold text-muted mb-2">
+                    GRANTED PER-API ASSET ACCESS ({(session.assetAccess || []).length})
+                  </div>
                   <div className="d-flex flex-wrap gap-1">
-                    {(accessDetails.permissions || []).map((perm) => (
+                    {(session.assetAccess || accessDetails.assetAccess || []).map((perm) => (
                       <span key={perm} className="perm-chip">
                         <FiCheckCircle size={11} /> {perm}
                       </span>
@@ -973,7 +1090,7 @@ export const AdminDashboard = () => {
               <div className="admin-panel h-100">
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <h5 className="admin-panel-title mb-0">
-                    <FiUsers /> Registered Users Directory ({authOverview?.totalUsers ?? 0})
+                    <FiUsers /> Registered Users &amp; Per-API AssetAccess Control ({authOverview?.totalUsers ?? 0})
                   </h5>
                   <span className="small text-muted">
                     Locked accounts: <strong>{authOverview?.lockedAccountsCount ?? 0}</strong>
@@ -985,31 +1102,94 @@ export const AdminDashboard = () => {
                     Auth service admin overview not loaded yet (ensure latest <code>auth-service</code> is deployed).
                   </div>
                 ) : (
-                  <div className="table-responsive">
-                    <table className="table table-sm align-middle admin-table">
-                      <thead>
-                        <tr>
-                          <th>ID</th>
-                          <th>Name</th>
-                          <th>Email</th>
-                          <th>Role</th>
-                          <th>Registered</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(authOverview.users || []).map((u) => (
-                          <tr key={u.id || u.email}>
-                            <td><code>{u.id}</code></td>
-                            <td>{u.name}</td>
-                            <td>{u.email}</td>
-                            <td>
-                              <Badge bg={u.role === "ADMIN" ? "success" : "secondary"}>{u.role}</Badge>
-                            </td>
-                            <td className="small text-muted">{formatTimestamp(u.createdAt)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div className="d-flex flex-column gap-3">
+                    {(authOverview.users || []).map((u) => {
+                      const draft = userAccessDrafts[u.id] || {
+                        roles: u.roles || [u.role || "CLIENT"],
+                        assetAccess: u.assetAccess || u.permissions || [],
+                      };
+                      const isExpanded = expandedUserId === u.id;
+                      return (
+                        <div key={u.id || u.email} className="admin-ticket-item">
+                          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div>
+                              <strong>{u.name}</strong> <code className="ms-1">#{u.id}</code>
+                              <div className="small text-muted">{u.email}</div>
+                            </div>
+                            <div className="d-flex align-items-center gap-2 flex-wrap">
+                              <label className="form-check-label small d-inline-flex align-items-center gap-1">
+                                <input
+                                  type="checkbox"
+                                  className="form-check-input mt-0"
+                                  checked={draft.roles.includes("ADMIN")}
+                                  onChange={() => toggleUserRoleDraft(u.id, "ADMIN")}
+                                />
+                                ADMIN
+                              </label>
+                              <label className="form-check-label small d-inline-flex align-items-center gap-1">
+                                <input
+                                  type="checkbox"
+                                  className="form-check-input mt-0"
+                                  checked={draft.roles.includes("CLIENT")}
+                                  onChange={() => toggleUserRoleDraft(u.id, "CLIENT")}
+                                />
+                                CLIENT
+                              </label>
+                              <Button
+                                size="sm"
+                                variant="outline-secondary"
+                                className="py-0 px-2"
+                                onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
+                              >
+                                {isExpanded ? "Hide APIs" : `APIs (${draft.assetAccess.length})`}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                className="py-0 px-2"
+                                disabled={busyUserId === u.id}
+                                onClick={() => handleSaveUserAccess(u)}
+                              >
+                                {busyUserId === u.id ? "Saving…" : "Save Access"}
+                              </Button>
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="mt-2 pt-2 border-top">
+                              <div className="small fw-semibold text-muted mb-1">ADMIN API ASSETS</div>
+                              <div className="d-flex flex-wrap gap-2 mb-2">
+                                {ADMIN_ASSET_CATALOG.map((asset) => (
+                                  <label key={asset.key} className="small d-inline-flex align-items-center gap-1">
+                                    <input
+                                      type="checkbox"
+                                      className="form-check-input mt-0"
+                                      checked={draft.assetAccess.includes(asset.key)}
+                                      onChange={() => toggleUserAssetDraft(u.id, asset.key)}
+                                    />
+                                    <code>{asset.key}</code>
+                                  </label>
+                                ))}
+                              </div>
+                              <div className="small fw-semibold text-muted mb-1">CLIENT API ASSETS</div>
+                              <div className="d-flex flex-wrap gap-2">
+                                {CLIENT_ASSET_CATALOG.map((asset) => (
+                                  <label key={asset.key} className="small d-inline-flex align-items-center gap-1">
+                                    <input
+                                      type="checkbox"
+                                      className="form-check-input mt-0"
+                                      checked={draft.assetAccess.includes(asset.key)}
+                                      onChange={() => toggleUserAssetDraft(u.id, asset.key)}
+                                    />
+                                    <code>{asset.key}</code>
+                                  </label>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

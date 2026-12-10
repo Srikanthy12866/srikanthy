@@ -29,7 +29,15 @@ const fmtTime = (val) => {
 export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = false }) => {
   const [session, setSession] = useState(() => authService.getSession());
   const isAuthenticated = session.isAuthenticated;
-  const isAdmin = session.isAdmin;
+  const canUseAdminChat = session.hasAssetAccess("asset:chat:admin");
+  const canUseClientChat = session.hasAssetAccess("asset:chat:client");
+  const [chatViewMode, setChatViewMode] = useState(() => (canUseAdminChat ? "admin" : "client"));
+  const isAdmin = canUseAdminChat && (!canUseClientChat || chatViewMode === "admin");
+
+  useEffect(() => {
+    if (canUseAdminChat && !canUseClientChat) setChatViewMode("admin");
+    else if (!canUseAdminChat && canUseClientChat) setChatViewMode("client");
+  }, [canUseAdminChat, canUseClientChat]);
 
   // Sign-in form when unauthenticated
   const [authMode, setAuthMode] = useState("login");
@@ -325,6 +333,36 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
 
   return (
     <div className={`chat-workspace ${embedded ? "is-embedded" : ""}`}>
+      {canUseAdminChat && canUseClientChat && !embedded && (
+        <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+          <div className="btn-group btn-group-sm" role="group" aria-label="Chat role view">
+            <button
+              type="button"
+              className={`btn ${chatViewMode === "admin" ? "btn-primary" : "btn-outline-primary"}`}
+              onClick={() => {
+                setChatViewMode("admin");
+                setActiveThread(null);
+                setMessages([]);
+              }}
+            >
+              Admin Inbox (All Users)
+            </button>
+            <button
+              type="button"
+              className={`btn ${chatViewMode === "client" ? "btn-primary" : "btn-outline-primary"}`}
+              onClick={() => {
+                setChatViewMode("client");
+                setActiveThread(null);
+                setMessages([]);
+              }}
+            >
+              Client Direct Chat
+            </button>
+          </div>
+          <span className="small text-muted">Dual access enabled (`ADMIN + CLIENT`)</span>
+        </div>
+      )}
+
       {banner.show && (
         <Alert
           variant={banner.variant}
