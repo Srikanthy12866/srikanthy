@@ -355,7 +355,7 @@ export const authService = {
         method: "GET",
       });
       if (!res.ok) {
-        if (res.status === 401) {
+        if (res.status === 401 || res.status === 404) {
           this.clearSession();
         }
         return null;
@@ -463,7 +463,12 @@ export const authService = {
       const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/presence/heartbeat`, {
         method: "POST",
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 404) {
+          this.clearSession();
+        }
+        return null;
+      }
       return await parseJsonSafely(res);
     } catch {
       return null;
