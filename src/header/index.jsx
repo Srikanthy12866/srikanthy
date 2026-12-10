@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import "./style.css";
 import { Link } from "react-router-dom";
-import { FiShield, FiMessageCircle, FiList } from "react-icons/fi";
+import { FiShield, FiMessageCircle, FiList, FiUser } from "react-icons/fi";
 import { logotext, contactConfig } from "../content_option";
 import Themetoggle from "../components/themetoggle";
 import { authService } from "../utils/authService";
@@ -119,6 +119,18 @@ const Headermain = () => {
                     {unreadChat}
                   </span>
                 )}
+              </Link>
+            )}
+
+            {/* Authenticated User Read-Only Profile Link */}
+            {session.isAuthenticated && (
+              <Link
+                to="/profile"
+                className="header-admin-pill"
+                title={`View Profile (${session.user?.email || ""})`}
+              >
+                <FiUser size={15} />
+                <span className="d-none d-sm-inline">Profile</span>
               </Link>
             )}
 

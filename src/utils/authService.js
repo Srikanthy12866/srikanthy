@@ -91,6 +91,8 @@ function normalizeUserAccess(user, token) {
     roles,
     assetAccess,
     createdAt: claims?.createdAt || user?.createdAt || null,
+    lastActiveAt: user?.lastActiveAt || null,
+    online: Boolean(user?.online),
   };
 }
 
@@ -368,6 +370,8 @@ export const authService = {
         roles: profile.roles || current.user?.roles,
         assetAccess: profile.assetAccess || profile.permissions || current.user?.assetAccess,
         createdAt: profile.createdAt || current.user?.createdAt || null,
+        lastActiveAt: profile.lastActiveAt || current.user?.lastActiveAt || null,
+        online: typeof profile.online === "boolean" ? profile.online : Boolean(current.user?.online),
       };
       writeState({
         token: current.token,
