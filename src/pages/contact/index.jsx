@@ -5,7 +5,7 @@ import { Helmet, HelmetProvider } from "react-helmet-async";
 import { meta, contactConfig } from "../../content_option";
 import { authService } from "../../utils/authService";
 import { HighlightedTickets } from "../../components/HighlightedTickets/HighlightedTickets";
-import { Container, Row, Col, Alert, Modal, Button } from "react-bootstrap";
+import { Container, Row, Col, Alert, Modal, Button, Spinner } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import {
   FiMail,
@@ -1130,7 +1130,7 @@ ${collabData.proposal}
                   </div>
 
                   <button className="btn btn-primary px-4 py-2 d-inline-flex align-items-center gap-2" type="submit" disabled={loading}>
-                    <FiSend />
+                    {loading ? <Spinner animation="border" size="sm" /> : <FiSend />}
                     <span>{loading ? t("sending") : t("send")}</span>
                   </button>
                 </form>
@@ -1248,7 +1248,7 @@ ${collabData.proposal}
                   </div>
 
                   <button className="btn btn-primary px-4 py-2 d-inline-flex align-items-center gap-2" type="submit" disabled={loading}>
-                    <FiBriefcase />
+                    {loading ? <Spinner animation="border" size="sm" /> : <FiBriefcase />}
                     <span>{loading ? "Submitting Proposal…" : "Submit Collaboration Proposal"}</span>
                   </button>
                 </form>
@@ -1347,7 +1347,7 @@ ${collabData.proposal}
                   </div>
 
                   <button className="btn btn-warning px-4 py-2 d-inline-flex align-items-center gap-2 fw-semibold" type="submit" disabled={loading}>
-                    <FiLifeBuoy />
+                    {loading ? <Spinner animation="border" size="sm" /> : <FiLifeBuoy />}
                     <span>{loading ? "Submitting Ticket…" : "Submit Issue Ticket"}</span>
                   </button>
                 </form>
@@ -1516,7 +1516,7 @@ ${collabData.proposal}
                     {/* Tickets List */}
                     {loadingTickets ? (
                       <div className="text-center py-5 text-muted">
-                        <FiRefreshCw className="spin-icon fs-3 mb-2" />
+                        <Spinner animation="border" variant="primary" className="mb-2" />
                         <div>Loading ticket records…</div>
                       </div>
                     ) : ticketsList.length === 0 ? (
@@ -1771,7 +1771,7 @@ ${collabData.proposal}
                     type="submit"
                     disabled={loading}
                   >
-                    <FiFileText />
+                    {loading ? <Spinner animation="border" size="sm" /> : <FiFileText />}
                     <span>{loading ? "Submitting Grievance…" : "Submit Grievance"}</span>
                   </button>
                 </form>
@@ -1784,7 +1784,12 @@ ${collabData.proposal}
                         <FiRefreshCw className={loadingGrievances ? "spin-icon me-1" : "me-1"} /> Refresh
                       </Button>
                     </div>
-                    {myGrievances.length === 0 ? (
+                    {loadingGrievances ? (
+                      <div className="text-center py-4 text-muted small">
+                        <Spinner animation="border" size="sm" className="me-2" />
+                        Loading your filed grievances…
+                      </div>
+                    ) : myGrievances.length === 0 ? (
                       <div className="small text-muted">You have not filed any grievances yet.</div>
                     ) : (
                       <div className="d-flex flex-column gap-3">
@@ -1940,6 +1945,7 @@ ${collabData.proposal}
                   type="submit"
                   disabled={deletingAccount || deleteConfirmText.trim().toUpperCase() !== "DELETE"}
                 >
+                  {deletingAccount && <Spinner animation="border" size="sm" className="me-2" />}
                   {deletingAccount ? "Removing All Data…" : "Permanently Delete My Data"}
                 </Button>
               </div>
@@ -2046,6 +2052,7 @@ ${collabData.proposal}
                   Cancel
                 </Button>
                 <Button variant="primary" size="sm" type="submit" disabled={authSubmitting}>
+                  {authSubmitting && <Spinner animation="border" size="sm" className="me-2" />}
                   {authSubmitting
                     ? "Authenticating…"
                     : authMode === "login"

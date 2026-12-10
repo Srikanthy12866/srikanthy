@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import "./style.css";
 import { Helmet, HelmetProvider } from "react-helmet-async";
-import { Container, Row, Col, Alert, Form, Button } from "react-bootstrap";
+import { Container, Row, Col, Alert, Form, Button, Spinner } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import { meta, contactConfig } from "../../content_option";
 import { FiArrowLeft, FiHelpCircle, FiCheck, FiSend, FiZap, FiPackage, FiGlobe } from "react-icons/fi";
@@ -151,7 +151,7 @@ export const Suggestion = () => {
                     className="px-4 py-2 d-inline-flex align-items-center gap-2 custom-btn"
                     disabled={submitting}
                   >
-                    <FiSend />
+                    {submitting ? <Spinner animation="border" size="sm" /> : <FiSend />}
                     <span>{submitting ? "Submitting..." : "Submit Suggestion"}</span>
                   </Button>
                 </div>

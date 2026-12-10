@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
-import { Container, Row, Col, Alert, Button, Badge } from "react-bootstrap";
+import { Container, Row, Col, Alert, Button, Badge, Spinner } from "react-bootstrap";
 import {
   FiShield,
   FiLock,
@@ -568,7 +568,11 @@ export const AdminDashboard = () => {
                   </div>
 
                   <Button type="submit" variant="primary" className="w-100 py-2 fw-semibold" disabled={loginSubmitting}>
-                    <FiLock className="me-2" />
+                    {loginSubmitting ? (
+                      <Spinner animation="border" size="sm" className="me-2" />
+                    ) : (
+                      <FiLock className="me-2" />
+                    )}
                     {loginSubmitting ? "Verifying Administrator Credentials…" : "Login as Admin"}
                   </Button>
                 </form>
@@ -615,7 +619,11 @@ export const AdminDashboard = () => {
           </div>
           <div className="d-flex align-items-center gap-2 flex-wrap">
             <Button variant="outline-primary" size="sm" onClick={loadAllAdminData} disabled={loading}>
-              <FiRefreshCw className={loading ? "spin-icon me-1" : "me-1"} />
+              {loading ? (
+                <Spinner animation="border" size="sm" className="me-1" />
+              ) : (
+                <FiRefreshCw className="me-1" />
+              )}
               {loading ? "Syncing…" : "Refresh All"}
             </Button>
             <Button variant="outline-danger" size="sm" onClick={handleLogout}>
@@ -898,7 +906,11 @@ export const AdminDashboard = () => {
                       onClick={handleSendTestEmail}
                       disabled={sendingTestEmail}
                     >
-                      <FiSend className="me-1" />
+                      {sendingTestEmail ? (
+                        <Spinner animation="border" size="sm" className="me-1" />
+                      ) : (
+                        <FiSend className="me-1" />
+                      )}
                       {sendingTestEmail ? "Sending Test Email…" : "Send Test Notification Email"}
                     </Button>
                   </div>
@@ -1077,7 +1089,8 @@ export const AdminDashboard = () => {
                           }
                           onClick={() => handleUpdateStatus(ticket.id)}
                         >
-                          Save Status
+                          {busyTicketId === ticket.id && <Spinner animation="border" size="sm" className="me-1" />}
+                          {busyTicketId === ticket.id ? "Saving…" : "Save Status"}
                         </Button>
                       </div>
                     </div>
@@ -1198,6 +1211,7 @@ export const AdminDashboard = () => {
                                 disabled={busyUserId === u.id}
                                 onClick={() => handleSaveUserAccess(u)}
                               >
+                                {busyUserId === u.id && <Spinner animation="border" size="sm" className="me-1" />}
                                 {busyUserId === u.id ? "Saving…" : "Save Access"}
                               </Button>
                               {!(authOverview?.configuredAdminEmails || []).includes((u.email || "").toLowerCase()) &&
@@ -1344,6 +1358,7 @@ export const AdminDashboard = () => {
                           onClick={() => handleAcceptContact(msg)}
                         >
                           <FiCheck className="me-1" />
+                          {busyContactId === msg.id && <Spinner animation="border" size="sm" className="me-1" />}
                           {busyContactId === msg.id
                             ? "Processing…"
                             : isAccepted
@@ -1467,7 +1482,11 @@ export const AdminDashboard = () => {
                               disabled={busyGrievanceId === g.id || !(grievanceReplyDrafts[g.id] || "").trim()}
                               onClick={() => handleReplyGrievance(g)}
                             >
-                              <FiSend className="me-1" />
+                              {busyGrievanceId === g.id ? (
+                                <Spinner animation="border" size="sm" className="me-1" />
+                              ) : (
+                                <FiSend className="me-1" />
+                              )}
                               {busyGrievanceId === g.id
                                 ? "Sending Email & Closing…"
                                 : "Send Reply via Email & Close Grievance"}

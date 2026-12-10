@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Helmet, HelmetProvider } from "react-helmet-async";
-import { Container, Row, Col, Alert, Button, Badge } from "react-bootstrap";
+import { Container, Row, Col, Alert, Button, Badge, Spinner } from "react-bootstrap";
 import {
   FiLock,
   FiSend,
@@ -400,7 +400,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
             required
           />
           <Button type="submit" variant="primary" disabled={authBusy}>
-            <FiLock className="me-2" />
+            {authBusy ? <Spinner animation="border" size="sm" className="me-2" /> : <FiLock className="me-2" />}
             {authBusy ? "Authenticating…" : authMode === "register" ? "Create Account & Open Chat" : "Sign In & Open Chat"}
           </Button>
         </form>
@@ -556,7 +556,11 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                     disabled={deletingThread}
                     title="Delete conversation (hides from Admin; permanently removed after 7 days)"
                   >
-                    <FiTrash2 size={14} className="me-1" />
+                    {deletingThread ? (
+                      <Spinner animation="border" size="sm" className="me-1" />
+                    ) : (
+                      <FiTrash2 size={14} className="me-1" />
+                    )}
                     <span className="d-none d-sm-inline">
                       {deletingThread ? "Deleting…" : "Delete"}
                     </span>
@@ -595,7 +599,12 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
 
             {/* Message Feed */}
             <div className="chat-messages-feed">
-              {messages.length === 0 ? (
+              {loading && messages.length === 0 ? (
+                <div className="chat-empty-state">
+                  <Spinner animation="border" variant="primary" className="mb-2" />
+                  <p className="mb-0">Loading conversation…</p>
+                </div>
+              ) : messages.length === 0 ? (
                 <div className="chat-empty-state">
                   <FiShield size={28} className="mb-2 text-primary" />
                   <p className="mb-0">
@@ -648,7 +657,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                 variant="primary"
                 disabled={sending || !draft.trim() || (isAdmin && !activeThread) || (!isAdmin && activeThread?.deactivated)}
               >
-                <FiSend className="me-1" /> {sending ? "Sending…" : "Send"}
+                {sending ? <Spinner animation="border" size="sm" className="me-1" /> : <FiSend className="me-1" />}
+                {sending ? "Sending…" : "Send"}
               </Button>
             </form>
           </div>

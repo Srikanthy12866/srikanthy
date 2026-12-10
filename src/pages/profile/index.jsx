@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
-import { Container, Row, Col, Badge, Button } from "react-bootstrap";
+import { Container, Row, Col, Badge, Button, Spinner } from "react-bootstrap";
 import {
   FiUser,
   FiMail,
@@ -106,7 +106,7 @@ export const ProfilePage = () => {
           </Link>
           <div className="d-flex gap-2">
             <Button size="sm" variant="outline-primary" onClick={handleRefresh} disabled={syncing}>
-              <FiRefreshCw className={syncing ? "spin-icon me-1" : "me-1"} />
+              {syncing ? <Spinner animation="border" size="sm" className="me-1" /> : <FiRefreshCw className="me-1" />}
               {syncing ? "Syncing…" : "Refresh"}
             </Button>
             <Button size="sm" variant="outline-danger" onClick={handleLogout}>
