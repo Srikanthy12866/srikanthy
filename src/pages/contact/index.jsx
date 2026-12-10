@@ -849,9 +849,9 @@ ${collabData.proposal}
                 </div>
 
                 <div className="contact-backend-pill p-3 mt-4 rounded-3">
-                  <div className="small font-monospace text-success mb-1">● ENTERPRISE SERVICE SYNC</div>
+                  <div className="small font-monospace text-success mb-1">● DIRECT SUPPORT</div>
                   <div className="small text-muted">
-                    Inquiries, proposals, and tickets are delivered directly into secure cloud datastores with automated notification dispatch.
+                    Inquiries, proposals, grievances, and tickets are delivered directly with status updates.
                   </div>
                 </div>
 
@@ -1263,7 +1263,7 @@ ${collabData.proposal}
                     <FiShield className="fs-1 mb-3 text-primary" />
                     <h5>Authentication Required</h5>
                     <p className="text-muted small mb-4 mx-auto" style={{ maxWidth: "460px" }}>
-                      Tickets are protected by JWT role-based access control. Sign in to view the tickets you raised, or create a standard user account to track your requests.
+                      Sign in to view the tickets you raised, or create an account to track your requests.
                     </p>
                     <div className="d-flex justify-content-center gap-2 flex-wrap">
                       <Button

@@ -8,10 +8,7 @@ import {
   FiMessageCircle,
   FiShield,
   FiUser,
-  FiKey,
   FiPlus,
-  FiEye,
-  FiEyeOff,
   FiTrash2,
   FiAlertTriangle,
 } from "react-icons/fi";
@@ -54,7 +51,6 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [showCipher, setShowCipher] = useState(false);
   const [newChatEmail, setNewChatEmail] = useState(initialParticipantEmail);
   const [deletingThread, setDeletingThread] = useState(false);
   const [permanentlyRemoved, setPermanentlyRemoved] = useState(false);
@@ -306,7 +302,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       setBanner({
         show: true,
         variant: "success",
-        message: "Encrypted message sent & notifications dispatched to both parties.",
+        message: "Message sent.",
       });
       scrollToBottom();
     } catch (err) {
@@ -338,11 +334,11 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     return (
       <div className="chat-auth-gate p-4 p-md-5 rounded-4 mx-auto" style={{ maxWidth: "520px" }}>
         <div className="chat-enc-pill mb-3">
-          <FiLock size={13} /> AES-256-GCM · SHA-256(userId + createdAt)
+          <FiMessageCircle size={13} /> DIRECT CHAT
         </div>
-        <h3 className="fw-bold mb-2">Encrypted Direct Chat with Srikanth</h3>
+        <h3 className="fw-bold mb-2">Direct Chat with Srikanth</h3>
         <p className="text-muted small mb-4">
-          Sign in with your account (or the credentials sent in your Proposal Accepted email) to send end-to-end encrypted messages and receive instant notifications.
+          Sign in with your account to send messages and stay connected directly.
         </p>
 
         <div className="btn-group w-100 mb-3">
@@ -498,9 +494,6 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                           {statusLabel}
                         </div>
                         <div className="small opacity-75 text-truncate">{t.participantEmail}</div>
-                        <div className="chat-thread-fp">
-                          <FiKey size={10} /> Key FP: <code>{t.keyFingerprint || "—"}</code>
-                        </div>
                       </button>
                     );
                   })
@@ -522,7 +515,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                       ? activeThread
                         ? `${activeThread.participantName} (${activeThread.participantEmail})`
                         : "Select a conversation"
-                      : "Direct Encrypted Chat with Srikanth (Admin)"}
+                      : "Direct Chat with Srikanth (Admin)"}
                   </strong>
                 </div>
                 {(() => {
@@ -541,17 +534,6 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                     </div>
                   );
                 })()}
-                {activeThread && (
-                  <div className="chat-enc-meta mt-1">
-                    <span className="chat-enc-pill">
-                      <FiLock size={11} /> AES-256-GCM · Key = SHA-256(userId + createdAt)
-                    </span>
-                    <span className="small text-muted">
-                      Key Fingerprint: <code>{activeThread.keyFingerprint || "—"}</code>
-                      {activeThread.participantUserId ? ` · UID #${activeThread.participantUserId}` : ""}
-                    </span>
-                  </div>
-                )}
               </div>
 
               <div className="d-flex gap-2">
@@ -569,14 +551,6 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                     </span>
                   </Button>
                 )}
-                <Button
-                  size="sm"
-                  variant="outline-secondary"
-                  onClick={() => setShowCipher((s) => !s)}
-                  title="Toggle encrypted ciphertext preview"
-                >
-                  {showCipher ? <FiEyeOff size={14} /> : <FiEye size={14} />}
-                </Button>
                 <Button
                   size="sm"
                   variant="outline-primary"
@@ -616,12 +590,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                   <p className="mb-0">
                     {permanentlyRemoved
                       ? "Your previous deactivated conversation has passed its 7-day retention window and has been permanently removed."
-                      : (
-                        <>
-                          Messages in this thread are encrypted at rest with your unique{" "}
-                          <code>SHA-256(userId + createdAt)</code> AES-256-GCM key. Both parties receive notifications on every message.
-                        </>
-                      )}
+                      : "No messages yet. Start the conversation below."}
                   </p>
                 </div>
               ) : (
@@ -638,11 +607,6 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                           <span>{fmtTime(msg.createdAt)}</span>
                         </div>
                         <div className="chat-bubble-text">{msg.content}</div>
-                        {showCipher && msg.encryptedPreview && (
-                          <div className="chat-cipher-box">
-                            <FiLock size={10} /> Ciphertext: <code>{msg.encryptedPreview}</code>
-                          </div>
-                        )}
                       </div>
                     </div>
                   );
@@ -661,7 +625,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                     ? "This deactivated conversation is read-only and will be permanently removed in a week."
                     : isAdmin && !activeThread
                     ? "Select or start a user thread first…"
-                    : "Write an encrypted message (notifies both parties)…"
+                    : "Write a message…"
                 }
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -673,7 +637,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                 variant="primary"
                 disabled={sending || !draft.trim() || (isAdmin && !activeThread) || (!isAdmin && activeThread?.deactivated)}
               >
-                <FiSend className="me-1" /> {sending ? "Encrypting…" : "Send"}
+                <FiSend className="me-1" /> {sending ? "Sending…" : "Send"}
               </Button>
             </form>
           </div>
@@ -688,16 +652,15 @@ export const ChatPage = () => {
     <HelmetProvider>
       <Container className="py-5 mt-5" style={{ maxWidth: "1180px" }}>
         <Helmet>
-          <title>Encrypted Chat | {meta.title}</title>
+          <title>Chat | {meta.title}</title>
         </Helmet>
         <div className="mb-4">
           <div className="chat-enc-pill mb-2">
-            <FiLock size={12} /> END-TO-END ENCRYPTED MESSAGING
+            <FiMessageCircle size={12} /> DIRECT MESSAGING
           </div>
-          <h1 className="h2 fw-bold mb-1">Interactive Encrypted Chat</h1>
+          <h1 className="h2 fw-bold mb-1">Direct Chat</h1>
           <p className="text-muted small mb-0">
-            Direct communication with Srikanth. Every message is encrypted with{" "}
-            <code>SHA-256(userId + createdAt)</code> AES-256-GCM and sends notifications to both parties.
+            Communicate directly with Srikanth.
           </p>
         </div>
         <EncryptedChatPanel />

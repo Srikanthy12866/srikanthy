@@ -575,7 +575,7 @@ export const AdminDashboard = () => {
 
                 <div className="admin-login-meta mt-4 pt-3 border-top small text-muted">
                   <div className="mb-1">Administrator sign-in only — admin registration is disabled.</div>
-                  <div>Protected by JWT authentication and role-based access control.</div>
+                  <div>Authorized administrator access only.</div>
                 </div>
               </div>
             </Col>
@@ -610,7 +610,7 @@ export const AdminDashboard = () => {
             <h1 className="h2 fw-bold mb-1">Ecosystem Dashboard &amp; Analytics</h1>
             <p className="text-muted small mb-0">
               Signed in as <strong>{session.user?.name}</strong> ({session.user?.email}) · Role:{" "}
-              <Badge bg="success">ROLE_ADMIN</Badge>
+              <Badge bg="success">Admin</Badge>
             </p>
           </div>
           <div className="d-flex align-items-center gap-2 flex-wrap">
@@ -1108,60 +1108,22 @@ export const AdminDashboard = () => {
                     <code>{session.user?.id ?? decodedClaims?.uid ?? "—"}</code>
                   </div>
                   <div className="kv-row">
-                    <span>Assigned Roles</span>
-                    <code>{(session.roles || accessDetails.roles || []).join(", ") || "ADMIN"}</code>
+                    <span>Role</span>
+                    <Badge bg="success">Admin</Badge>
                   </div>
                   <div className="kv-row">
-                    <span>Menu Accessibility</span>
-                    <div className="d-flex gap-1">
-                      <Badge bg={session.hasAdminAccess ? "success" : "secondary"}>
-                        Admin Menus: {session.hasAdminAccess ? "ON" : "OFF"}
-                      </Badge>
-                      <Badge bg={session.hasClientAccess ? "info" : "secondary"} text={session.hasClientAccess ? "dark" : undefined}>
-                        Client Menus: {session.hasClientAccess ? "ON" : "OFF"}
-                      </Badge>
-                    </div>
-                  </div>
-                  <div className="kv-row">
-                    <span>JWT Issuer</span>
-                    <code>{decodedClaims?.iss || "go-seek-auth"}</code>
-                  </div>
-                  <div className="kv-row">
-                    <span>JWT Audience</span>
-                    <code>{decodedClaims?.aud || "go-seek-ecosystem"}</code>
-                  </div>
-                  <div className="kv-row">
-                    <span>Token Issued At</span>
+                    <span>Session Started</span>
                     <span>{decodedClaims?.iat ? formatTimestamp(decodedClaims.iat * 1000) : "—"}</span>
                   </div>
                   <div className="kv-row">
-                    <span>Token Expires At</span>
+                    <span>Session Expires</span>
                     <span>{decodedClaims?.exp ? formatTimestamp(decodedClaims.exp * 1000) : "—"}</span>
-                  </div>
-                  <div className="kv-row">
-                    <span>Refresh Rotation</span>
-                    <Badge bg={session.refreshToken ? "success" : "secondary"}>
-                      {session.refreshToken ? "ACTIVE" : "NONE"}
-                    </Badge>
                   </div>
                   <div className="kv-row">
                     <span>Configured Admins</span>
                     <code className="text-end">
                       {(accessDetails.configuredAdminEmails || authOverview?.configuredAdminEmails || []).join(", ") || "—"}
                     </code>
-                  </div>
-                </div>
-
-                <div className="mt-3 pt-3 border-top">
-                  <div className="small fw-semibold text-muted mb-2">
-                    GRANTED PER-API ASSET ACCESS ({(session.assetAccess || []).length})
-                  </div>
-                  <div className="d-flex flex-wrap gap-1">
-                    {(session.assetAccess || accessDetails.assetAccess || []).map((perm) => (
-                      <span key={perm} className="perm-chip">
-                        <FiCheckCircle size={11} /> {perm}
-                      </span>
-                    ))}
                   </div>
                 </div>
               </div>
@@ -1180,7 +1142,7 @@ export const AdminDashboard = () => {
 
                 {!authOverview ? (
                   <div className="small text-muted py-4">
-                    Auth service admin overview not loaded yet (ensure latest <code>auth-service</code> is deployed).
+                    User directory is still loading. Click Refresh All to retry.
                   </div>
                 ) : (
                   <div className="d-flex flex-column gap-3">

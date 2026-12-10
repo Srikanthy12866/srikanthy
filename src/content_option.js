@@ -155,7 +155,7 @@ const AUTH_BASE_URL = import.meta.env.VITE_AUTH_URL || "https://auth-service-v3f
 
 const contactConfig = {
     YOUR_EMAIL: "srikanthy12866@gmail.com",
-    description: "Feel free to reach out for collaborations, architecture discussions, or enterprise projects. Powered directly by our secure Spring Boot backend microservice.",
+    description: "Feel free to reach out for collaborations, architecture discussions, or enterprise projects.",
     backendBaseUrl: BACKEND_BASE_URL,
     authBaseUrl: AUTH_BASE_URL,
     authEndpoint: `${AUTH_BASE_URL}/api/auth/login`,

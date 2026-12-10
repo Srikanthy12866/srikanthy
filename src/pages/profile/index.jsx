@@ -10,7 +10,6 @@ import {
   FiClock,
   FiHash,
   FiLock,
-  FiCheckCircle,
   FiArrowLeft,
   FiLogOut,
   FiRefreshCw,
@@ -91,6 +90,7 @@ export const ProfilePage = () => {
     .map((p) => p[0]?.toUpperCase() || "")
     .join("");
   const presenceLabel = formatLastSeen(user.lastActiveAt, user.online || true);
+  const displayRole = session.isAdmin ? "Admin" : session.isAuthenticated ? "User" : "Guest";
 
   return (
     <HelmetProvider>
@@ -134,11 +134,9 @@ export const ProfilePage = () => {
             </div>
 
             <div className="d-flex flex-wrap gap-2">
-              {(session.roles || [session.role]).map((r) => (
-                <Badge key={r} bg={r === "ADMIN" ? "success" : "primary"} className="px-3 py-2">
-                  {r}
-                </Badge>
-              ))}
+              <Badge bg={session.isAdmin ? "success" : "primary"} className="px-3 py-2">
+                {displayRole}
+              </Badge>
             </div>
           </div>
 
@@ -175,9 +173,9 @@ export const ProfilePage = () => {
             <Col md={6}>
               <div className="profile-field-box">
                 <div className="profile-field-label">
-                  <FiShield size={13} /> Primary Role
+                  <FiShield size={13} /> Role
                 </div>
-                <div className="profile-field-value">{session.role || "CLIENT"}</div>
+                <div className="profile-field-value">{displayRole}</div>
               </div>
             </Col>
 
@@ -202,25 +200,8 @@ export const ProfilePage = () => {
             </Col>
           </Row>
 
-          <div className="pt-3 border-top">
-            <div className="profile-field-label mb-2">
-              <FiCheckCircle size={13} /> Granted API Access ({(session.assetAccess || []).length})
-            </div>
-            <div className="d-flex flex-wrap gap-2">
-              {(session.assetAccess || []).length === 0 ? (
-                <span className="small text-muted">Standard account access</span>
-              ) : (
-                session.assetAccess.map((asset) => (
-                  <span key={asset} className="profile-perm-chip">
-                    <FiCheckCircle size={11} /> {asset}
-                  </span>
-                ))
-              )}
-            </div>
-          </div>
-
           <div className="mt-4 pt-3 border-top small text-muted">
-            Profile details are managed by <code>auth-service</code> and displayed in read-only mode.
+            Account details are displayed in read-only mode.
           </div>
         </div>
       </Container>
