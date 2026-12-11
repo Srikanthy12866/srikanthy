@@ -4,6 +4,16 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { meta, contactConfig } from "../../content_option";
 import { authService } from "../../utils/authService";
+import {
+  validateEmail,
+  validatePassword,
+  validateName,
+  validateSingleLineField,
+  validateMessageBody,
+  validateIpDetails,
+  validateLocationInfo,
+} from "../../utils/validation";
+import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
 import { HighlightedTickets } from "../../components/HighlightedTickets/HighlightedTickets";
 import { Container, Row, Col, Alert, Modal, Button, Spinner } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
@@ -229,12 +239,12 @@ export const ContactUs = () => {
         throw new Error("Access denied. Administrator role is required to view all tickets.");
       }
       if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        throw new Error(errBody.message || errBody.error || "Unable to retrieve tickets.");
+        const errBody = await safeParseJson(res);
+        throw new Error(extractApiErrorMessage(errBody, "Unable to retrieve tickets.", res.status));
       }
 
-      const data = await res.json();
-      const list = Array.isArray(data) ? data : [];
+      const data = await safeParseJson(res);
+      const list = Array.isArray(data) ? data : Array.isArray(data?.value) ? data.value : [];
       setTicketsList(list);
 
       const initialDrafts = {};
@@ -272,6 +282,16 @@ export const ContactUs = () => {
     const newStatus = ticketStatusDrafts[ticketId];
     if (!newStatus) return;
 
+    const verCheck = validateSingleLineField(versionDrafts[ticketId] ?? "", "Resolved version", {
+      required: false,
+      min: 1,
+      max: 40,
+    });
+    if (!verCheck.valid) {
+      setAlert({ show: true, variant: "warning", message: verCheck.error, ticketCode: null });
+      return;
+    }
+
     setUpdatingTicketId(ticketId);
     try {
       const res = await authService.authorizedFetch(
@@ -281,14 +301,14 @@ export const ContactUs = () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             status: newStatus,
-            resolvedVersion: versionDrafts[ticketId] ?? "",
+            resolvedVersion: verCheck.value,
           }),
         }
       );
 
-      const updated = await res.json().catch(() => ({}));
+      const updated = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(updated.message || updated.error || "Failed to update ticket status.");
+        throw new Error(extractApiErrorMessage(updated, "Failed to update ticket status.", res.status));
       }
 
       setTicketsList((prev) =>
@@ -321,6 +341,15 @@ export const ContactUs = () => {
   const handleToggleHighlight = async (ticket, nextHighlighted, labelOverride) => {
     if (!isAuthenticated || !isAdmin) return;
     const label = labelOverride || highlightDrafts[ticket.id] || ticket.highlightLabel || "TOP_ISSUE";
+    const verCheck = validateSingleLineField(
+      versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? "",
+      "Resolved version",
+      { required: false, min: 1, max: 40 }
+    );
+    if (!verCheck.valid) {
+      setAlert({ show: true, variant: "warning", message: verCheck.error, ticketCode: null });
+      return;
+    }
     setUpdatingTicketId(ticket.id);
     try {
       const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${encodeURIComponent(String(ticket.id))}/highlight`, {
@@ -329,12 +358,12 @@ export const ContactUs = () => {
         body: JSON.stringify({
           highlighted: nextHighlighted,
           highlightLabel: label,
-          resolvedVersion: versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? "",
+          resolvedVersion: verCheck.value,
         }),
       });
-      const updated = await res.json().catch(() => ({}));
+      const updated = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(updated.message || updated.error || "Failed to update highlight.");
+        throw new Error(extractApiErrorMessage(updated, "Failed to update highlight.", res.status));
       }
       setTicketsList((prev) =>
         prev.map((t) =>
@@ -374,33 +403,35 @@ export const ContactUs = () => {
     e.preventDefault();
     setLoginError("");
 
-    const trimmedEmail = authForm.email.trim();
-    if (!trimmedEmail || !authForm.password) {
-      setLoginError("Please provide both your email address and password.");
+    if (authMode === "register") {
+      const nameCheck = validateName(authForm.name, "Full name");
+      if (!nameCheck.valid) {
+        setLoginError(nameCheck.error);
+        return;
+      }
+    }
+
+    const emailCheck = validateEmail(authForm.email, "Email address");
+    if (!emailCheck.valid) {
+      setLoginError(emailCheck.error);
       return;
     }
 
-    if (authMode === "register") {
-      if (!authForm.name.trim()) {
-        setLoginError("Please enter your full name.");
-        return;
-      }
-      if (authForm.password.length < 8) {
-        setLoginError("Password must be at least 8 characters long.");
-        return;
-      }
-      if (authForm.password !== authForm.confirmPassword) {
-        setLoginError("Passwords do not match.");
-        return;
-      }
+    const passCheck = validatePassword(authForm.password, {
+      isRegister: authMode === "register",
+      confirmPassword: authMode === "register" ? authForm.confirmPassword : undefined,
+    });
+    if (!passCheck.valid) {
+      setLoginError(passCheck.error);
+      return;
     }
 
     setAuthSubmitting(true);
     try {
       const session =
         authMode === "register"
-          ? await authService.register(authForm.name, trimmedEmail, authForm.password)
-          : await authService.login(trimmedEmail, authForm.password);
+          ? await authService.register(authForm.name.trim(), emailCheck.value, authForm.password)
+          : await authService.login(emailCheck.value, authForm.password);
 
       setShowLoginModal(false);
       setAuthForm({ name: "", email: "", password: "", confirmPassword: "" });
@@ -425,7 +456,7 @@ export const ContactUs = () => {
     setAlert({
       show: true,
       variant: "info",
-      message: "Signed out securely and revoked session tokens.",
+      message: "Signed out successfully.",
       ticketCode: null,
     });
   };
@@ -433,19 +464,53 @@ export const ContactUs = () => {
   // Submit Direct Contact Form
   const handleContactSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setAlert({ show: false, variant: "success", message: "", ticketCode: null });
 
+    const nameCheck = validateName(contactData.name, "Your name");
+    if (!nameCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: nameCheck.error, ticketCode: null });
+      return;
+    }
+    const emailCheck = validateEmail(contactData.email, "Your email");
+    if (!emailCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: emailCheck.error, ticketCode: null });
+      return;
+    }
+    const subjectCheck = validateSingleLineField(contactData.subject, "Subject", {
+      required: false,
+      min: 3,
+      max: 180,
+    });
+    if (!subjectCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: subjectCheck.error, ticketCode: null });
+      return;
+    }
+    const msgCheck = validateMessageBody(contactData.message, "Message", {
+      required: true,
+      min: 10,
+      max: 4000,
+    });
+    if (!msgCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: msgCheck.error, ticketCode: null });
+      return;
+    }
+
+    setLoading(true);
     try {
-      const response = await fetch(contactConfig.apiEndpoint, {
+      const response = await fetchWithTimeout(contactConfig.apiEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(contactData),
+        body: JSON.stringify({
+          name: nameCheck.value,
+          email: emailCheck.value,
+          subject: subjectCheck.value || "Direct Portfolio Message",
+          message: msgCheck.value,
+        }),
       });
 
-      const data = await response.json();
+      const data = await safeParseJson(response);
       if (!response.ok) {
-        throw new Error(data.error || "Failed to submit contact message.");
+        throw new Error(extractApiErrorMessage(data, "Failed to submit contact message.", response.status));
       }
 
       setAlert({
@@ -459,7 +524,7 @@ export const ContactUs = () => {
       setAlert({
         show: true,
         variant: "danger",
-        message: err.message || "Could not reach backend service.",
+        message: err.message || "Unable to send message right now. Please try again.",
         ticketCode: null,
       });
     } finally {
@@ -470,43 +535,72 @@ export const ContactUs = () => {
   // Submit Commercial Collaboration Form
   const handleCollabSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setAlert({ show: false, variant: "success", message: "", ticketCode: null });
 
+    const orgCheck = validateName(collabData.organization, "Organization / entity name", {
+      required: true,
+      min: 2,
+      max: 120,
+    });
+    if (!orgCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: orgCheck.error, ticketCode: null });
+      return;
+    }
+    const nameCheck = validateName(collabData.name, "Collaborator name");
+    if (!nameCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: nameCheck.error, ticketCode: null });
+      return;
+    }
+    const emailCheck = validateEmail(collabData.email, "Corporate / work email");
+    if (!emailCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: emailCheck.error, ticketCode: null });
+      return;
+    }
+    const proposalCheck = validateMessageBody(collabData.proposal, "Proposal details", {
+      required: true,
+      min: 20,
+      max: 4000,
+    });
+    if (!proposalCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: proposalCheck.error, ticketCode: null });
+      return;
+    }
+
+    setLoading(true);
     const formattedMessage = `
 ==================================================
 COMMERCIAL COLLABORATION PROPOSAL
 ==================================================
-Organization / Entity: ${collabData.organization || "Independent Entity"}
-Collaborator Name:     ${collabData.name}
-Work Email:            ${collabData.email}
+Organization / Entity: ${orgCheck.value}
+Collaborator Name:     ${nameCheck.value}
+Work Email:            ${emailCheck.value}
 Collaboration Domain:  ${collabData.collabType}
 Expected Timeline:     ${collabData.timeline}
 Budget / Scope Model:  ${collabData.budgetScope}
 
 Detailed Proposal & Vision:
 --------------------------------------------------
-${collabData.proposal}
+${proposalCheck.value}
 ==================================================
     `.trim();
 
     const payload = {
-      name: `${collabData.name} (${collabData.organization || "Commercial Partner"})`,
-      email: collabData.email.trim(),
-      subject: `[Commercial Collaboration] ${collabData.collabType} - ${collabData.organization || collabData.name}`,
+      name: `${nameCheck.value} (${orgCheck.value})`,
+      email: emailCheck.value,
+      subject: `[Commercial Collaboration] ${collabData.collabType} - ${orgCheck.value}`,
       message: formattedMessage,
     };
 
     try {
-      const response = await fetch(contactConfig.apiEndpoint, {
+      const response = await fetchWithTimeout(contactConfig.apiEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
-      const data = await response.json();
+      const data = await safeParseJson(response);
       if (!response.ok) {
-        throw new Error(data.error || "Failed to submit collaboration proposal.");
+        throw new Error(extractApiErrorMessage(data, "Failed to submit collaboration proposal.", response.status));
       }
 
       setAlert({
@@ -529,7 +623,7 @@ ${collabData.proposal}
       setAlert({
         show: true,
         variant: "danger",
-        message: err.message || "Failed to submit proposal to backend.",
+        message: err.message || "Unable to submit collaboration proposal right now. Please try again.",
         ticketCode: null,
       });
     } finally {
@@ -547,8 +641,8 @@ ${collabData.proposal}
     try {
       const res = await authService.authorizedFetch(contactConfig.myGrievancesEndpoint, { method: "GET" });
       if (res.ok) {
-        const list = await res.json();
-        setMyGrievances(Array.isArray(list) ? list : []);
+        const list = await safeParseJson(res);
+        setMyGrievances(Array.isArray(list) ? list : Array.isArray(list?.value) ? list.value : []);
       }
     } catch {
       // Ignore transient fetch errors
@@ -572,12 +666,16 @@ ${collabData.proposal}
       `UserAgent: ${navigator.userAgent || "Unknown"}`,
     ].join(" | ");
 
-    // 2. IP Details lookup
+    // 2. IP Details lookup (bounded by 6s timeout so popup never hangs)
     let ipSummary = "";
     try {
-      const ipRes = await fetch("https://ipapi.co/json/", { headers: { Accept: "application/json" } });
+      const ipRes = await fetchWithTimeout(
+        "https://ipapi.co/json/",
+        { headers: { Accept: "application/json" } },
+        6000
+      );
       if (ipRes.ok) {
-        const d = await ipRes.json();
+        const d = await safeParseJson(ipRes);
         if (d && d.ip) {
           ipSummary = [
             `IP: ${d.ip}`,
@@ -593,9 +691,9 @@ ${collabData.proposal}
     } catch {
       // Fallback to ipify
       try {
-        const fallback = await fetch("https://api.ipify.org?format=json");
+        const fallback = await fetchWithTimeout("https://api.ipify.org?format=json", {}, 6000);
         if (fallback.ok) {
-          const d = await fallback.json();
+          const d = await safeParseJson(fallback);
           if (d?.ip) ipSummary = `IP: ${d.ip}`;
         }
       } catch {
@@ -669,47 +767,96 @@ ${collabData.proposal}
 
   const handleSaveManualGrievanceDetails = (e) => {
     e.preventDefault();
-    const loc = (manualLocationInput || grievanceMeta.locationInfo || "").trim();
-    const ip = (manualIpInput || grievanceMeta.ipDetails || "").trim();
-    if (!loc || !ip) {
+    const locRaw = manualLocationInput || grievanceMeta.locationInfo || "";
+    const ipRaw = manualIpInput || grievanceMeta.ipDetails || "";
+
+    const locCheck = validateLocationInfo(locRaw);
+    if (!locCheck.valid) {
       setGrievanceMeta((prev) => ({
         ...prev,
-        error: "Please allow automatic detection or enter both your Location and IP / Network details to continue.",
+        error: locCheck.error,
       }));
       return;
     }
+
+    const ipCheck = validateIpDetails(ipRaw);
+    if (!ipCheck.valid) {
+      setGrievanceMeta((prev) => ({
+        ...prev,
+        error: ipCheck.error,
+      }));
+      return;
+    }
+
     setGrievanceMeta((prev) => ({
       ...prev,
-      locationInfo: loc,
-      ipDetails: ip,
+      locationInfo: locCheck.value,
+      ipDetails: ipCheck.value,
       error: "",
     }));
+    setManualLocationInput(locCheck.value);
+    setManualIpInput(ipCheck.value);
     setShowGrievanceDetailsModal(false);
   };
 
   const handleGrievanceSubmit = async (e) => {
     e.preventDefault();
-    if (!grievanceMeta.locationInfo || !grievanceMeta.ipDetails || !grievanceMeta.systemDetails) {
+    const locCheck = validateLocationInfo(grievanceMeta.locationInfo);
+    const ipCheck = validateIpDetails(grievanceMeta.ipDetails);
+    if (!locCheck.valid || !ipCheck.valid || !grievanceMeta.systemDetails) {
       setManualLocationInput(grievanceMeta.locationInfo || "");
       setManualIpInput(grievanceMeta.ipDetails || "");
       setGrievanceMeta((prev) => ({
         ...prev,
-        error: "Location, IP details, and system details are required before filing a grievance.",
+        error:
+          (!locCheck.valid && locCheck.error) ||
+          (!ipCheck.valid && ipCheck.error) ||
+          "Location, IP details, and system details are required before filing a grievance.",
       }));
       setShowGrievanceDetailsModal(true);
       return;
     }
+
+    const nameCheck = validateName(grievanceData.name, "Your name");
+    if (!nameCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: nameCheck.error, ticketCode: null });
+      return;
+    }
+    const emailCheck = validateEmail(grievanceData.email, "Your email");
+    if (!emailCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: emailCheck.error, ticketCode: null });
+      return;
+    }
+    const subjectCheck = validateSingleLineField(grievanceData.subject, "Grievance subject", {
+      required: true,
+      min: 5,
+      max: 180,
+    });
+    if (!subjectCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: subjectCheck.error, ticketCode: null });
+      return;
+    }
+    const descCheck = validateMessageBody(grievanceData.description, "Grievance description", {
+      required: true,
+      min: 15,
+      max: 4000,
+    });
+    if (!descCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: descCheck.error, ticketCode: null });
+      return;
+    }
+
     setLoading(true);
     setAlert({ show: false, variant: "success", message: "", ticketCode: null });
     try {
       const payload = {
-        name: grievanceData.name.trim(),
-        email: grievanceData.email.trim(),
+        name: nameCheck.value,
+        email: emailCheck.value,
         category: grievanceData.category,
-        subject: grievanceData.subject.trim(),
-        description: grievanceData.description.trim(),
-        locationInfo: grievanceMeta.locationInfo,
-        ipDetails: grievanceMeta.ipDetails,
+        subject: subjectCheck.value,
+        description: descCheck.value,
+        locationInfo: locCheck.value,
+        ipDetails: ipCheck.value,
         systemDetails: grievanceMeta.systemDetails,
       };
       const res = isAuthenticated
@@ -718,14 +865,14 @@ ${collabData.proposal}
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           })
-        : await fetch(contactConfig.grievancesEndpoint, {
+        : await fetchWithTimeout(contactConfig.grievancesEndpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           });
-      const data = await res.json().catch(() => ({}));
+      const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(data.message || data.error || "Failed to submit grievance.");
+        throw new Error(extractApiErrorMessage(data, "Failed to submit grievance.", res.status));
       }
       setAlert({
         show: true,
@@ -762,9 +909,18 @@ ${collabData.proposal}
       setDeleteError('Please type "DELETE" to confirm permanent removal of your account and data.');
       return;
     }
+    const reasonCheck = validateMessageBody(deleteReason, "Reason for leaving", {
+      required: false,
+      min: 0,
+      max: 500,
+    });
+    if (!reasonCheck.valid) {
+      setDeleteError(reasonCheck.error);
+      return;
+    }
     setDeletingAccount(true);
     try {
-      const res = await authService.deleteMyAccountAndData(deleteReason);
+      const res = await authService.deleteMyAccountAndData(reasonCheck.value);
       setShowDeleteDataModal(false);
       setDeleteReason("");
       setDeleteConfirmText("");
@@ -788,25 +944,72 @@ ${collabData.proposal}
   // Submit Issue Ticket
   const handleTicketSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setAlert({ show: false, variant: "success", message: "", ticketCode: null });
 
+    const allowedSources = ["Go-Seek", "Portfolio"];
+    const allowedPriorities = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
+    const safeSource = allowedSources.includes(ticketData.appSource) ? ticketData.appSource : "Go-Seek";
+    const safePriority = allowedPriorities.includes(ticketData.priority) ? ticketData.priority : "MEDIUM";
+
+    const titleCheck = validateSingleLineField(ticketData.title, "Issue title", {
+      required: true,
+      min: 5,
+      max: 180,
+    });
+    if (!titleCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: titleCheck.error, ticketCode: null });
+      return;
+    }
+    const nameCheck = validateName(ticketData.userName, "Your name", {
+      required: false,
+      min: 2,
+      max: 100,
+    });
+    if (!nameCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: nameCheck.error, ticketCode: null });
+      return;
+    }
+    const emailCheck = validateEmail(ticketData.userEmail, "Reporter email");
+    if (!emailCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: emailCheck.error, ticketCode: null });
+      return;
+    }
+    const descCheck = validateMessageBody(ticketData.description, "Issue details", {
+      required: true,
+      min: 10,
+      max: 4000,
+    });
+    if (!descCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: descCheck.error, ticketCode: null });
+      return;
+    }
+
+    const payload = {
+      appSource: safeSource,
+      priority: safePriority,
+      title: titleCheck.value,
+      userName: nameCheck.value,
+      userEmail: emailCheck.value,
+      description: descCheck.value,
+    };
+
+    setLoading(true);
     try {
       const response = isAuthenticated
         ? await authService.authorizedFetch(contactConfig.ticketEndpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(ticketData),
+            body: JSON.stringify(payload),
           })
-        : await fetch(contactConfig.ticketEndpoint, {
+        : await fetchWithTimeout(contactConfig.ticketEndpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(ticketData),
+            body: JSON.stringify(payload),
           });
 
-      const data = await response.json().catch(() => ({}));
+      const data = await safeParseJson(response);
       if (!response.ok) {
-        throw new Error(data.message || data.error || "Failed to create issue ticket.");
+        throw new Error(extractApiErrorMessage(data, "Failed to create issue ticket.", response.status));
       }
 
       setAlert({
@@ -814,7 +1017,7 @@ ${collabData.proposal}
         variant: "success",
         message: isAuthenticated
           ? `Issue ticket logged successfully! View it anytime under 'My Tickets & Status'.`
-          : `Issue ticket logged successfully! Sign in with ${ticketData.userEmail} under 'My Tickets & Status' to view all your raised tickets.`,
+          : `Issue ticket logged successfully! Sign in with ${emailCheck.value} under 'My Tickets & Status' to view all your raised tickets.`,
         ticketCode: data.ticketCode,
       });
 
@@ -830,7 +1033,7 @@ ${collabData.proposal}
       setAlert({
         show: true,
         variant: "danger",
-        message: err.message || "Failed to submit ticket to backend service.",
+        message: err.message || "Unable to submit ticket right now. Please try again.",
         ticketCode: null,
       });
     } finally {
@@ -869,7 +1072,7 @@ ${collabData.proposal}
       <Container className="contact-page-container pb-5">
         <Helmet>
           <meta charSet="utf-8" />
-          <title>{meta.title} | Commercial Collaboration &amp; Support</title>
+          <title>{`${meta.title} | Commercial Collaboration & Support`}</title>
           <meta name="description" content={meta.description} />
         </Helmet>
 
@@ -1086,6 +1289,7 @@ ${collabData.proposal}
                         placeholder={t("name")}
                         value={contactData.name}
                         type="text"
+                        maxLength={100}
                         required
                         onChange={(e) => setContactData({ ...contactData, name: e.target.value })}
                       />
@@ -1097,6 +1301,7 @@ ${collabData.proposal}
                         name="email"
                         placeholder={t("email")}
                         type="email"
+                        maxLength={254}
                         value={contactData.email}
                         required
                         onChange={(e) => setContactData({ ...contactData, email: e.target.value })}
@@ -1109,8 +1314,9 @@ ${collabData.proposal}
                     <input
                       className="form-control rounded-2"
                       name="subject"
-                      placeholder="e.g. Microservice Architecture Discussion"
+                      placeholder="e.g. Project Collaboration Inquiry"
                       type="text"
+                      maxLength={180}
                       value={contactData.subject}
                       onChange={(e) => setContactData({ ...contactData, subject: e.target.value })}
                     />
@@ -1123,6 +1329,7 @@ ${collabData.proposal}
                       name="message"
                       placeholder={t("message")}
                       rows="5"
+                      maxLength={4000}
                       value={contactData.message}
                       onChange={(e) => setContactData({ ...contactData, message: e.target.value })}
                       required
@@ -1159,6 +1366,7 @@ ${collabData.proposal}
                         placeholder="Company, Startup, or Lab"
                         value={collabData.organization}
                         type="text"
+                        maxLength={120}
                         required
                         onChange={(e) => setCollabData({ ...collabData, organization: e.target.value })}
                       />
@@ -1170,6 +1378,7 @@ ${collabData.proposal}
                         placeholder="Lead / Representative Name"
                         value={collabData.name}
                         type="text"
+                        maxLength={100}
                         required
                         onChange={(e) => setCollabData({ ...collabData, name: e.target.value })}
                       />
@@ -1183,6 +1392,7 @@ ${collabData.proposal}
                         className="form-control rounded-2"
                         placeholder="representative@organization.com"
                         type="email"
+                        maxLength={254}
                         value={collabData.email}
                         required
                         onChange={(e) => setCollabData({ ...collabData, email: e.target.value })}
@@ -1241,6 +1451,7 @@ ${collabData.proposal}
                       className="form-control rounded-2"
                       placeholder="Outline the collaboration goals, architecture requirements, technology stack, and desired outcomes..."
                       rows="5"
+                      maxLength={4000}
                       value={collabData.proposal}
                       onChange={(e) => setCollabData({ ...collabData, proposal: e.target.value })}
                       required
@@ -1304,6 +1515,7 @@ ${collabData.proposal}
                       className="form-control rounded-2"
                       placeholder="e.g. High CPU utilization reporting mismatch"
                       type="text"
+                      maxLength={180}
                       value={ticketData.title}
                       required
                       onChange={(e) => setTicketData({ ...ticketData, title: e.target.value })}
@@ -1317,6 +1529,7 @@ ${collabData.proposal}
                         className="form-control rounded-2"
                         placeholder="Reporter Name"
                         type="text"
+                        maxLength={100}
                         value={ticketData.userName}
                         onChange={(e) => setTicketData({ ...ticketData, userName: e.target.value })}
                       />
@@ -1327,6 +1540,7 @@ ${collabData.proposal}
                         className="form-control rounded-2"
                         placeholder="email@example.com"
                         type="email"
+                        maxLength={254}
                         value={ticketData.userEmail}
                         required
                         onChange={(e) => setTicketData({ ...ticketData, userEmail: e.target.value })}
@@ -1340,6 +1554,7 @@ ${collabData.proposal}
                       className="form-control rounded-2"
                       placeholder="Describe what occurred, your device or OS, and expected behavior..."
                       rows="4"
+                      maxLength={4000}
                       value={ticketData.description}
                       onChange={(e) => setTicketData({ ...ticketData, description: e.target.value })}
                       required
@@ -1390,7 +1605,12 @@ ${collabData.proposal}
                     )}
                     {isAuthenticated && (
                       <Button variant="outline-secondary" size="sm" onClick={fetchTickets} disabled={loadingTickets}>
-                        <FiRefreshCw className={loadingTickets ? "spin-icon" : ""} /> Refresh
+                        {loadingTickets ? (
+                          <Spinner animation="border" size="sm" className="me-1" />
+                        ) : (
+                          <FiRefreshCw className="me-1" />
+                        )}
+                        {loadingTickets ? "Refreshing…" : "Refresh"}
                       </Button>
                     )}
                     {!isAuthenticated ? (
@@ -1600,7 +1820,11 @@ ${collabData.proposal}
                                     disabled={updatingTicketId === ticket.id}
                                     onClick={() => handleToggleHighlight(ticket, !ticket.highlighted)}
                                   >
-                                    <FiStar className="me-1" />
+                                    {updatingTicketId === ticket.id ? (
+                                      <Spinner animation="border" size="sm" className="me-1" />
+                                    ) : (
+                                      <FiStar className="me-1" />
+                                    )}
                                     {ticket.highlighted ? "Unhighlight" : "Highlight"}
                                   </Button>
                                   <input
@@ -1608,6 +1832,7 @@ ${collabData.proposal}
                                     className="form-control form-control-sm py-1 px-2"
                                     style={{ width: "110px" }}
                                     placeholder="Fixed ver (v1.0)"
+                                    maxLength={40}
                                     value={versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? ""}
                                     onChange={(e) =>
                                       setVersionDrafts({ ...versionDrafts, [ticket.id]: e.target.value })
@@ -1642,6 +1867,9 @@ ${collabData.proposal}
                                     }
                                     onClick={() => handleStatusChange(ticket.id)}
                                   >
+                                    {updatingTicketId === ticket.id && (
+                                      <Spinner animation="border" size="sm" className="me-1" />
+                                    )}
                                     {updatingTicketId === ticket.id ? "Saving…" : "Update"}
                                   </Button>
                                 </div>
@@ -1707,6 +1935,7 @@ ${collabData.proposal}
                         className="form-control rounded-2"
                         placeholder="Your full name"
                         type="text"
+                        maxLength={100}
                         value={grievanceData.name}
                         required
                         onChange={(e) => setGrievanceData({ ...grievanceData, name: e.target.value })}
@@ -1718,6 +1947,7 @@ ${collabData.proposal}
                         className="form-control rounded-2"
                         placeholder="you@example.com"
                         type="email"
+                        maxLength={254}
                         value={grievanceData.email}
                         required
                         readOnly={isAuthenticated && Boolean(currentUser?.email)}
@@ -1747,6 +1977,7 @@ ${collabData.proposal}
                         className="form-control rounded-2"
                         placeholder="Brief summary of your grievance"
                         type="text"
+                        maxLength={180}
                         value={grievanceData.subject}
                         required
                         onChange={(e) => setGrievanceData({ ...grievanceData, subject: e.target.value })}
@@ -1760,6 +1991,7 @@ ${collabData.proposal}
                       className="form-control rounded-2"
                       placeholder="Describe your grievance clearly so the administrator can resolve it..."
                       rows="5"
+                      maxLength={4000}
                       value={grievanceData.description}
                       required
                       onChange={(e) => setGrievanceData({ ...grievanceData, description: e.target.value })}
@@ -1824,8 +2056,14 @@ ${collabData.proposal}
         </Row>
 
         {/* Required Grievance Location / IP / System Details Popup Modal */}
-        <Modal show={showGrievanceDetailsModal} onHide={() => setShowGrievanceDetailsModal(false)} centered>
-          <Modal.Header closeButton>
+        <Modal
+          show={showGrievanceDetailsModal}
+          onHide={() => !grievanceMeta.collecting && setShowGrievanceDetailsModal(false)}
+          backdrop={grievanceMeta.collecting ? "static" : true}
+          keyboard={!grievanceMeta.collecting}
+          centered
+        >
+          <Modal.Header closeButton={!grievanceMeta.collecting}>
             <Modal.Title className="fs-5 d-flex align-items-center gap-2">
               <FiAlertCircle className="text-warning" /> Required Details for Grievance
             </Modal.Title>
@@ -1845,7 +2083,11 @@ ${collabData.proposal}
                 disabled={grievanceMeta.collecting}
                 onClick={collectGrievanceDiagnostics}
               >
-                <FiRefreshCw className={grievanceMeta.collecting ? "spin-icon me-1" : "me-1"} />
+                {grievanceMeta.collecting ? (
+                  <Spinner animation="border" size="sm" className="me-2" />
+                ) : (
+                  <FiRefreshCw className="me-1" />
+                )}
                 {grievanceMeta.collecting ? "Detecting Location & IP…" : "Allow Permission & Retry Automatic Detection"}
               </Button>
             </div>
@@ -1857,8 +2099,10 @@ ${collabData.proposal}
                   type="text"
                   className="form-control form-control-sm"
                   placeholder="e.g. Bengaluru, India"
+                  maxLength={240}
                   value={manualLocationInput}
                   onChange={(e) => setManualLocationInput(e.target.value)}
+                  disabled={grievanceMeta.collecting}
                   required
                 />
               </div>
@@ -1868,8 +2112,10 @@ ${collabData.proposal}
                   type="text"
                   className="form-control form-control-sm"
                   placeholder="e.g. 203.0.113.10 (or auto-detected)"
+                  maxLength={240}
                   value={manualIpInput}
                   onChange={(e) => setManualIpInput(e.target.value)}
+                  disabled={grievanceMeta.collecting}
                   required
                 />
               </div>
@@ -1883,10 +2129,15 @@ ${collabData.proposal}
                 />
               </div>
               <div className="d-flex justify-content-end gap-2 mt-3">
-                <Button variant="secondary" size="sm" onClick={() => setShowGrievanceDetailsModal(false)}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowGrievanceDetailsModal(false)}
+                  disabled={grievanceMeta.collecting}
+                >
                   Close
                 </Button>
-                <Button variant="primary" size="sm" type="submit">
+                <Button variant="primary" size="sm" type="submit" disabled={grievanceMeta.collecting}>
                   Save Required Details
                 </Button>
               </div>
@@ -1895,15 +2146,21 @@ ${collabData.proposal}
         </Modal>
 
         {/* Delete My Data & Account Confirmation Modal */}
-        <Modal show={showDeleteDataModal} onHide={() => !deletingAccount && setShowDeleteDataModal(false)} centered>
-          <Modal.Header closeButton>
+        <Modal
+          show={showDeleteDataModal}
+          onHide={() => !deletingAccount && setShowDeleteDataModal(false)}
+          backdrop={deletingAccount ? "static" : true}
+          keyboard={!deletingAccount}
+          centered
+        >
+          <Modal.Header closeButton={!deletingAccount}>
             <Modal.Title className="fs-5 text-danger d-flex align-items-center gap-2">
               <FiTrash2 /> Delete My Account &amp; All Data
             </Modal.Title>
           </Modal.Header>
           <Modal.Body>
             <Alert variant="danger" className="small py-2">
-              <strong>Permanent Action:</strong> This will permanently remove your account, tickets, encrypted conversations, contact inquiries, tasks, and grievances from the entire website and databases. A confirmation email will be sent to <strong>{currentUser?.email}</strong>.
+              <strong>Permanent Action:</strong> This will permanently remove your account, tickets, direct conversations, contact inquiries, tasks, and grievances from the entire website and databases. A confirmation email will be sent to <strong>{currentUser?.email}</strong>.
             </Alert>
             {deleteError && <Alert variant="warning" className="small py-2">{deleteError}</Alert>}
             <form onSubmit={handleDeleteMyData}>
@@ -1912,9 +2169,11 @@ ${collabData.proposal}
                 <textarea
                   className="form-control form-control-sm"
                   rows="2"
+                  maxLength={500}
                   placeholder="Optional feedback..."
                   value={deleteReason}
                   onChange={(e) => setDeleteReason(e.target.value)}
+                  disabled={deletingAccount}
                 />
               </div>
               <div className="mb-3">
@@ -1925,8 +2184,10 @@ ${collabData.proposal}
                   type="text"
                   className="form-control form-control-sm"
                   placeholder="DELETE"
+                  maxLength={20}
                   value={deleteConfirmText}
                   onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  disabled={deletingAccount}
                   required
                 />
               </div>
@@ -1954,8 +2215,14 @@ ${collabData.proposal}
         </Modal>
 
         {/* Secure Account Sign In / Registration Modal */}
-        <Modal show={showLoginModal} onHide={() => setShowLoginModal(false)} centered>
-          <Modal.Header closeButton>
+        <Modal
+          show={showLoginModal}
+          onHide={() => !authSubmitting && setShowLoginModal(false)}
+          backdrop={authSubmitting ? "static" : true}
+          keyboard={!authSubmitting}
+          centered
+        >
+          <Modal.Header closeButton={!authSubmitting}>
             <Modal.Title className="fs-5 d-flex align-items-center gap-2">
               <FiLock className="text-primary" />{" "}
               {authMode === "login" ? "Sign In to Go-Seek Account" : "Create Go-Seek Account"}
@@ -1966,6 +2233,7 @@ ${collabData.proposal}
               <button
                 type="button"
                 className={`btn btn-sm ${authMode === "login" ? "btn-primary" : "btn-outline-secondary"}`}
+                disabled={authSubmitting}
                 onClick={() => {
                   setAuthMode("login");
                   setLoginError("");
@@ -1976,6 +2244,7 @@ ${collabData.proposal}
               <button
                 type="button"
                 className={`btn btn-sm ${authMode === "register" ? "btn-primary" : "btn-outline-secondary"}`}
+                disabled={authSubmitting}
                 onClick={() => {
                   setAuthMode("register");
                   setLoginError("");
@@ -2001,8 +2270,11 @@ ${collabData.proposal}
                     type="text"
                     className="form-control form-control-sm"
                     placeholder="Your full name"
+                    maxLength={100}
+                    autoComplete="name"
                     value={authForm.name}
                     onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+                    disabled={authSubmitting}
                     required
                   />
                 </div>
@@ -2014,8 +2286,11 @@ ${collabData.proposal}
                   type="email"
                   className="form-control form-control-sm"
                   placeholder="you@example.com"
+                  maxLength={254}
+                  autoComplete="email"
                   value={authForm.email}
                   onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                  disabled={authSubmitting}
                   required
                 />
               </div>
@@ -2026,9 +2301,12 @@ ${collabData.proposal}
                   type="password"
                   className="form-control form-control-sm"
                   placeholder={authMode === "register" ? "Minimum 8 characters" : "••••••••"}
+                  maxLength={128}
+                  autoComplete={authMode === "register" ? "new-password" : "current-password"}
                   value={authForm.password}
                   onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
                   minLength={authMode === "register" ? 8 : undefined}
+                  disabled={authSubmitting}
                   required
                 />
               </div>
@@ -2040,8 +2318,11 @@ ${collabData.proposal}
                     type="password"
                     className="form-control form-control-sm"
                     placeholder="Re-enter your password"
+                    maxLength={128}
+                    autoComplete="new-password"
                     value={authForm.confirmPassword}
                     onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
+                    disabled={authSubmitting}
                     required
                   />
                 </div>

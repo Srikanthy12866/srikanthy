@@ -96,6 +96,12 @@ const readActiveTheme = () => {
 
 const DarkConstellation = () => {
   const options = useMemo(() => DARK_PARTICLES_OPTIONS, []);
+  const reduced =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
+  if (reduced) return null;
+
   return (
     <div className="theme-effect-layer theme-effect-dark" aria-hidden="true">
       <ParticlesProvider init={initParticlesEngine}>

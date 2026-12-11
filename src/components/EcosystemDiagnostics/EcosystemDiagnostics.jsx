@@ -7,8 +7,8 @@ export const EcosystemDiagnostics = () => {
   const [loading, setLoading] = useState(false);
   const [lastCheck, setLastCheck] = useState(new Date().toLocaleTimeString());
   const [services, setServices] = useState({
-    auth: { status: "ONLINE", port: 8081, db: "auth_db (TiDB Cloud)", ping: "UP", latency: 42 },
-    backend: { status: "ONLINE", port: 8082, db: "app_db (TiDB Cloud)", ping: "UP", latency: 38 },
+    auth: { status: "ONLINE", ping: "UP", latency: 42 },
+    backend: { status: "ONLINE", ping: "UP", latency: 38 },
     desktop: { status: "READY", version: "0.1.1", mode: "Cross-Platform (Win/Linux)", tray: "Active" },
   });
 
@@ -56,11 +56,11 @@ export const EcosystemDiagnostics = () => {
         <div className="diagnostics-title-block">
           <span className="diagnostics-badge">
             <FiActivity className="pulse-icon me-1" />
-            LIVE MICROSERVICE ECOSYSTEM TELEMETRY
+            LIVE PLATFORM STATUS
           </span>
-          <h3 className="diagnostics-heading">Distributed Services Health Matrix</h3>
+          <h3 className="diagnostics-heading">Platform Availability Matrix</h3>
           <p className="diagnostics-subtext">
-            Automated bidirectional 10-minute health telemetry with TiDB Serverless, Kafka messaging, and token lifecycle management.
+            Real-time service availability across account sign-in, support workflows, and Go-Seek desktop downloads.
           </p>
         </div>
 
@@ -81,30 +81,22 @@ export const EcosystemDiagnostics = () => {
       </div>
 
       <div className="services-grid">
-        {/* Service 1: Auth Service */}
+        {/* Service 1: Account Service */}
         <div className="service-node-card">
           <div className="node-status-indicator">
             <span className={`status-orb ${services.auth.status === "ONLINE" ? "status-green" : "status-yellow"}`}></span>
-            <span className="node-role">AUTH &amp; CREDENTIALS</span>
+            <span className="node-role">ACCOUNTS &amp; ACCESS</span>
           </div>
           <h4 className="node-name">
-            <FiShield className="me-2 text-primary" /> auth-service
+            <FiShield className="me-2 text-primary" /> Account Portal
           </h4>
           <div className="node-details">
             <div className="node-detail-row">
-              <span>Port / Protocol</span>
-              <strong>Port {services.auth.port} · HTTPS/TLS</strong>
+              <span>Status</span>
+              <strong>{services.auth.status}</strong>
             </div>
             <div className="node-detail-row">
-              <span>Database Instance</span>
-              <strong>{services.auth.db}</strong>
-            </div>
-            <div className="node-detail-row">
-              <span>Token Security</span>
-              <strong>JWT + Sliding Refresh Token</strong>
-            </div>
-            <div className="node-detail-row">
-              <span>10-Min Inter-Service Ping</span>
+              <span>Availability</span>
               <strong className="text-success">
                 <FiCheckCircle className="me-1" /> {services.auth.ping} ({services.auth.latency}ms)
               </strong>
@@ -112,30 +104,22 @@ export const EcosystemDiagnostics = () => {
           </div>
         </div>
 
-        {/* Service 2: Go-Seek Backend Core */}
+        {/* Service 2: Support & Tickets */}
         <div className="service-node-card">
           <div className="node-status-indicator">
             <span className={`status-orb ${services.backend.status === "ONLINE" ? "status-green" : "status-yellow"}`}></span>
-            <span className="node-role">TELEMETRY &amp; TICKETS</span>
+            <span className="node-role">SUPPORT &amp; TICKETS</span>
           </div>
           <h4 className="node-name">
-            <FiServer className="me-2 text-info" /> go-seek-backend
+            <FiServer className="me-2 text-info" /> Support Desk
           </h4>
           <div className="node-details">
             <div className="node-detail-row">
-              <span>Port / Protocol</span>
-              <strong>Port {services.backend.port} · Feign Client</strong>
+              <span>Status</span>
+              <strong>{services.backend.status}</strong>
             </div>
             <div className="node-detail-row">
-              <span>Database Instance</span>
-              <strong>{services.backend.db}</strong>
-            </div>
-            <div className="node-detail-row">
-              <span>Event Streaming</span>
-              <strong>Apache Kafka Event Bus</strong>
-            </div>
-            <div className="node-detail-row">
-              <span>10-Min Inter-Service Ping</span>
+              <span>Availability</span>
               <strong className="text-success">
                 <FiCheckCircle className="me-1" /> {services.backend.ping} ({services.backend.latency}ms)
               </strong>
@@ -147,16 +131,12 @@ export const EcosystemDiagnostics = () => {
         <div className="service-node-card">
           <div className="node-status-indicator">
             <span className="status-orb status-green"></span>
-            <span className="node-role">ELECTRON TELEMETRY CLIENT</span>
+            <span className="node-role">DESKTOP CLIENT</span>
           </div>
           <h4 className="node-name">
             <FiCpu className="me-2 text-warning" /> Go-Seek Desktop
           </h4>
           <div className="node-details">
-            <div className="node-detail-row">
-              <span>Runtime Engine</span>
-              <strong>Electron 34 + React 19</strong>
-            </div>
             <div className="node-detail-row">
               <span>Operating System Support</span>
               <strong>Windows 11 &amp; Ubuntu Linux</strong>
@@ -164,10 +144,6 @@ export const EcosystemDiagnostics = () => {
             <div className="node-detail-row">
               <span>Background Monitor</span>
               <strong className="text-success">System Tray &amp; Native Alerts</strong>
-            </div>
-            <div className="node-detail-row">
-              <span>Token Management</span>
-              <strong>In-Memory (No LocalStorage)</strong>
             </div>
           </div>
         </div>

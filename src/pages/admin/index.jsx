@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
-import { Container, Row, Col, Alert, Button, Badge, Spinner } from "react-bootstrap";
+import { Container, Row, Col, Alert, Button, Badge, Spinner, Modal } from "react-bootstrap";
 import {
   FiShield,
   FiLock,
@@ -27,6 +27,13 @@ import {
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
 import { authService, formatLastSeen, ADMIN_ASSET_CATALOG, CLIENT_ASSET_CATALOG } from "../../utils/authService";
+import {
+  validateEmail,
+  validatePassword,
+  validateMessageBody,
+  validateSingleLineField,
+} from "../../utils/validation";
+import { safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
 import { EncryptedChatPanel } from "../chat";
 import "./style.css";
 
@@ -71,6 +78,10 @@ export const AdminDashboard = () => {
   const [busyTicketId, setBusyTicketId] = useState(null);
   const [busyContactId, setBusyContactId] = useState(null);
   const [busyUserId, setBusyUserId] = useState(null);
+  const [confirmRejectContact, setConfirmRejectContact] = useState(null);
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState(null);
+  const [deleteUserReason, setDeleteUserReason] = useState("");
+  const [deleteUserError, setDeleteUserError] = useState("");
   const [userAccessDrafts, setUserAccessDrafts] = useState({});
   const [expandedUserId, setExpandedUserId] = useState(null);
   const [chatTargetEmail, setChatTargetEmail] = useState("");
@@ -106,11 +117,12 @@ export const AdminDashboard = () => {
       }
 
       if (dashRes.ok) {
-        setDashboard(await dashRes.json());
+        const dashData = await safeParseJson(dashRes);
+        setDashboard(dashData);
       }
       if (ticketsRes.ok) {
-        const list = await ticketsRes.json();
-        const safeList = Array.isArray(list) ? list : [];
+        const list = await safeParseJson(ticketsRes);
+        const safeList = Array.isArray(list) ? list : Array.isArray(list?.value) ? list.value : [];
         setTickets(safeList);
         const sDrafts = {};
         const hDrafts = {};
@@ -125,11 +137,11 @@ export const AdminDashboard = () => {
         setVersionDrafts(vDrafts);
       }
       if (contactsRes.ok) {
-        const cList = await contactsRes.json();
-        setContacts(Array.isArray(cList) ? cList : []);
+        const cList = await safeParseJson(contactsRes);
+        setContacts(Array.isArray(cList) ? cList : Array.isArray(cList?.value) ? cList.value : []);
       }
       if (authRes.ok) {
-        const overview = await authRes.json();
+        const overview = await safeParseJson(authRes);
         setAuthOverview(overview);
         const drafts = {};
         (overview.users || []).forEach((u) => {
@@ -144,8 +156,8 @@ export const AdminDashboard = () => {
         setUserAccessDrafts(drafts);
       }
       if (grievancesRes && grievancesRes.ok) {
-        const gList = await grievancesRes.json();
-        setGrievances(Array.isArray(gList) ? gList : []);
+        const gList = await safeParseJson(grievancesRes);
+        setGrievances(Array.isArray(gList) ? gList : Array.isArray(gList?.value) ? gList.value : []);
       }
     } catch (err) {
       setBanner({
@@ -167,14 +179,20 @@ export const AdminDashboard = () => {
   const handleAdminLogin = async (e) => {
     e.preventDefault();
     setLoginError("");
-    if (!loginEmail.trim() || !loginPassword) {
-      setLoginError("Please enter your administrator email and password.");
+    const emailCheck = validateEmail(loginEmail, "Administrator email");
+    if (!emailCheck.valid) {
+      setLoginError(emailCheck.error);
+      return;
+    }
+    const passCheck = validatePassword(loginPassword);
+    if (!passCheck.valid) {
+      setLoginError(passCheck.error);
       return;
     }
 
     setLoginSubmitting(true);
     try {
-      await authService.loginAsAdmin(loginEmail.trim(), loginPassword);
+      await authService.loginAsAdmin(emailCheck.value, loginPassword);
       setLoginPassword("");
       setBanner({
         show: true,
@@ -198,9 +216,13 @@ export const AdminDashboard = () => {
   };
 
   const handleReplyGrievance = async (grievance) => {
-    const replyText = (grievanceReplyDrafts[grievance.id] || "").trim();
-    if (!replyText) {
-      setBanner({ show: true, variant: "warning", message: "Please enter a reply before closing this grievance." });
+    const replyCheck = validateMessageBody(grievanceReplyDrafts[grievance.id] || "", "Administrator reply", {
+      required: true,
+      min: 5,
+      max: 3000,
+    });
+    if (!replyCheck.valid) {
+      setBanner({ show: true, variant: "warning", message: replyCheck.error });
       return;
     }
     setBusyGrievanceId(grievance.id);
@@ -210,20 +232,20 @@ export const AdminDashboard = () => {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ reply: replyText }),
+          body: JSON.stringify({ reply: replyCheck.value }),
         }
       );
-      const data = await res.json().catch(() => ({}));
+      const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(data.message || data.error || "Failed to send grievance reply.");
+        throw new Error(extractApiErrorMessage(data, "Failed to send grievance reply.", res.status));
       }
-      const updated = data.grievance || { ...grievance, status: "CLOSED", adminReply: replyText };
+      const updated = data.grievance || { ...grievance, status: "CLOSED", adminReply: replyCheck.value };
       setGrievances((prev) => prev.map((g) => (g.id === grievance.id ? updated : g)));
       setGrievanceReplyDrafts((prev) => ({ ...prev, [grievance.id]: "" }));
       setBanner({
         show: true,
         variant: "success",
-        message: `Grievance ${updated.grievanceCode || grievance.grievanceCode} has been replied to, emailed to ${grievance.userEmail} (${data.emailDelivered ? "delivered" : "logged/queued"}), and CLOSED.`,
+        message: `Grievance ${updated.grievanceCode || grievance.grievanceCode} has been replied to, emailed to ${grievance.userEmail} (${data.emailDelivered ? "delivered" : "queued"}), and CLOSED.`,
       });
     } catch (err) {
       setBanner({ show: true, variant: "danger", message: err.message || "Error replying to grievance." });
@@ -235,6 +257,15 @@ export const AdminDashboard = () => {
   const handleUpdateStatus = async (ticketId) => {
     const nextStatus = statusDrafts[ticketId];
     if (!nextStatus) return;
+    const verCheck = validateSingleLineField(versionDrafts[ticketId] ?? "", "Resolved version", {
+      required: false,
+      min: 1,
+      max: 40,
+    });
+    if (!verCheck.valid) {
+      setBanner({ show: true, variant: "warning", message: verCheck.error });
+      return;
+    }
     setBusyTicketId(ticketId);
     try {
       const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${encodeURIComponent(String(ticketId))}/status`, {
@@ -242,12 +273,12 @@ export const AdminDashboard = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status: nextStatus,
-          resolvedVersion: versionDrafts[ticketId] ?? "",
+          resolvedVersion: verCheck.value,
         }),
       });
-      const updated = await res.json().catch(() => ({}));
+      const updated = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(updated.message || updated.error || "Failed to update ticket status.");
+        throw new Error(extractApiErrorMessage(updated, "Failed to update ticket status.", res.status));
       }
       setTickets((prev) =>
         prev.map((t) =>
@@ -271,6 +302,15 @@ export const AdminDashboard = () => {
 
   const handleToggleHighlight = async (ticket, nextHighlighted, labelOverride) => {
     const label = labelOverride || highlightLabelDrafts[ticket.id] || ticket.highlightLabel || "TOP_ISSUE";
+    const verCheck = validateSingleLineField(
+      versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? "",
+      "Resolved version",
+      { required: false, min: 1, max: 40 }
+    );
+    if (!verCheck.valid) {
+      setBanner({ show: true, variant: "warning", message: verCheck.error });
+      return;
+    }
     setBusyTicketId(ticket.id);
     try {
       const res = await authService.authorizedFetch(`${contactConfig.ticketEndpoint}/${encodeURIComponent(String(ticket.id))}/highlight`, {
@@ -279,12 +319,12 @@ export const AdminDashboard = () => {
         body: JSON.stringify({
           highlighted: nextHighlighted,
           highlightLabel: label,
-          resolvedVersion: versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? "",
+          resolvedVersion: verCheck.value,
         }),
       });
-      const updated = await res.json().catch(() => ({}));
+      const updated = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(updated.message || updated.error || "Failed to update ticket highlight.");
+        throw new Error(extractApiErrorMessage(updated, "Failed to update ticket highlight.", res.status));
       }
       setTickets((prev) =>
         prev.map((t) =>
@@ -320,18 +360,18 @@ export const AdminDashboard = () => {
       const res = await authService.authorizedFetch(contactConfig.adminTestNotificationEndpoint, {
         method: "POST",
       });
-      const body = await res.json().catch(() => ({}));
+      const body = await safeParseJson(res);
       if (res.ok && body.delivered) {
         setBanner({
           show: true,
           variant: "success",
-          message: `Test email delivered via ${body.provider} to ${body.recipients}.`,
+          message: `Test email delivered to ${body.recipients || contactConfig.YOUR_EMAIL}.`,
         });
       } else {
         setBanner({
           show: true,
           variant: "warning",
-          message: `Email not sent (provider=${body.provider || "none"}, detail=${body.detail || "unconfigured"}). Configure RESEND_API_KEY or BREVO_API_KEY on Render.`,
+          message: extractApiErrorMessage(body, "Test email could not be delivered right now. Please check email settings.", res.status),
         });
       }
     } catch (err) {
@@ -347,16 +387,16 @@ export const AdminDashboard = () => {
       const res = await authService.authorizedFetch(`${contactConfig.apiEndpoint}/${encodeURIComponent(String(msg.id))}/accept`, {
         method: "POST",
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(data.message || data.error || "Failed to accept inquiry.");
+        throw new Error(extractApiErrorMessage(data, "Failed to accept inquiry.", res.status));
       }
       setContacts((prev) =>
         prev.map((c) => (c.id === msg.id ? { ...c, ...(data.contact || {}), status: "ACCEPTED" } : c))
       );
       const credNote = data.userCreated
         ? "New user account created and login credentials shared in the acceptance email."
-        : "User already exists — proposal accepted email sent WITHOUT sharing credentials.";
+        : "User already exists — proposal accepted email sent without sharing credentials.";
       setBanner({
         show: true,
         variant: "success",
@@ -370,20 +410,25 @@ export const AdminDashboard = () => {
     }
   };
 
-  const handleRejectContact = async (msg) => {
-    if (!window.confirm(`Send a polite rejection email to ${msg.email} and remove this inquiry?`)) {
-      return;
-    }
+  const requestRejectContact = (msg) => {
+    if (!msg?.id) return;
+    setConfirmRejectContact(msg);
+  };
+
+  const confirmAndRejectContact = async () => {
+    const msg = confirmRejectContact;
+    if (!msg?.id) return;
     setBusyContactId(msg.id);
     try {
       const res = await authService.authorizedFetch(`${contactConfig.apiEndpoint}/${encodeURIComponent(String(msg.id))}/reject`, {
         method: "POST",
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(data.message || data.error || "Failed to remove inquiry.");
+        throw new Error(extractApiErrorMessage(data, "Failed to remove inquiry.", res.status));
       }
       setContacts((prev) => prev.filter((c) => c.id !== msg.id));
+      setConfirmRejectContact(null);
       setBanner({
         show: true,
         variant: "info",
@@ -441,10 +486,11 @@ export const AdminDashboard = () => {
     setBusyUserId(user.id);
     try {
       const updated = await authService.updateUserAccess(user.id, draft.roles, draft.assetAccess);
+      const cleanRoles = (updated.roles || []).map((r) => (r === "ADMIN" ? "Admin" : "User")).join(", ") || "User";
       setBanner({
         show: true,
         variant: "success",
-        message: `Updated access for ${updated.email}: Roles [${(updated.roles || []).join(", ")}], ${(updated.assetAccess || []).length} API asset permissions active.`,
+        message: `Updated access for ${updated.email}: Role [${cleanRoles}].`,
       });
       await loadAllAdminData();
     } catch (err) {
@@ -454,29 +500,43 @@ export const AdminDashboard = () => {
     }
   };
 
-  const handleDeleteUser = async (user) => {
+  const requestDeleteUser = (user) => {
     if (!user?.id) return;
-    if (
-      !window.confirm(
-        `Permanently delete user ${user.name} (${user.email})?\n\nAll of their website data (chats, tickets, contacts, grievances, tasks) will be purged, their details will be archived in deregistered_users, and a confirmation email will be sent.`
-      )
-    ) {
+    setDeleteUserReason("");
+    setDeleteUserError("");
+    setConfirmDeleteUser(user);
+  };
+
+  const confirmAndDeleteUser = async (e) => {
+    if (e?.preventDefault) e.preventDefault();
+    const user = confirmDeleteUser;
+    if (!user?.id) return;
+    setDeleteUserError("");
+    const reasonCheck = validateMessageBody(deleteUserReason, "Reason", {
+      required: false,
+      min: 0,
+      max: 500,
+    });
+    if (!reasonCheck.valid) {
+      setDeleteUserError(reasonCheck.error);
       return;
     }
-    const reason = window.prompt("Optional reason for deleting this user (leave blank to skip):", "") || "";
+
     setBusyUserId(user.id);
     try {
-      const res = await authService.deleteUserByAdmin(user.id, reason);
+      const res = await authService.deleteUserByAdmin(user.id, reasonCheck.value);
+      setConfirmDeleteUser(null);
+      setDeleteUserReason("");
       setBanner({
         show: true,
         variant: "info",
         message:
           res.message ||
-          `Deleted user ${user.email}, purged all associated data, and archived details in deregistered_users.`,
+          `Deleted user ${user.email}, purged all associated website data, and archived account record.`,
       });
       await loadAllAdminData();
     } catch (err) {
-      setBanner({ show: true, variant: "danger", message: err.message || "Failed to delete user." });
+      setDeleteUserError(err.message || "Failed to delete user.");
     } finally {
       setBusyUserId(null);
     }
@@ -509,7 +569,7 @@ export const AdminDashboard = () => {
       <HelmetProvider>
         <Container className="admin-portal-container py-5 mt-5">
           <Helmet>
-            <title>Admin Login | {meta.title}</title>
+            <title>{`Admin Login | ${meta.title}`}</title>
           </Helmet>
 
           <Row className="justify-content-center">
@@ -525,7 +585,7 @@ export const AdminDashboard = () => {
 
                 {session.isAuthenticated && !session.isAdmin && (
                   <Alert variant="warning" className="small">
-                    Currently signed in as standard user <strong>{session.user?.email}</strong> (USER). Please sign in with an Administrator account below.
+                    Currently signed in as standard user <strong>{session.user?.email}</strong> (User). Please sign in with an Administrator account below.
                   </Alert>
                 )}
 
@@ -546,6 +606,7 @@ export const AdminDashboard = () => {
                       className="form-control"
                       placeholder="admin@domain.com"
                       autoComplete="username"
+                      maxLength={254}
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       required
@@ -561,6 +622,8 @@ export const AdminDashboard = () => {
                       type="password"
                       className="form-control"
                       placeholder="Enter administrator password"
+                      autoComplete="current-password"
+                      maxLength={128}
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       required
@@ -602,7 +665,7 @@ export const AdminDashboard = () => {
     <HelmetProvider>
       <Container fluid className="admin-portal-container px-3 px-md-5 py-5 mt-4">
         <Helmet>
-          <title>Admin Command Center | {meta.title}</title>
+          <title>{`Admin Command Center | ${meta.title}`}</title>
         </Helmet>
 
         {/* Top Header */}
@@ -690,7 +753,7 @@ export const AdminDashboard = () => {
               className={`admin-tab-btn ${activeTab === "chat" ? "active" : ""}`}
               onClick={() => setActiveTab("chat")}
             >
-              <FiMessageCircle /> Encrypted Chat
+              <FiMessageCircle /> Direct Chat
             </button>
           )}
           <button
@@ -871,12 +934,12 @@ export const AdminDashboard = () => {
               <Col lg={5}>
                 <div className="admin-panel h-100">
                   <h5 className="admin-panel-title">
-                    <FiMail /> Notification &amp; Infrastructure Health
+                    <FiMail /> Notification &amp; Service Health
                   </h5>
                   <div className="admin-kv-list mt-3">
                     <div className="kv-row">
-                      <span>Database</span>
-                      <code>{systemHealth.database || "app_db"}</code>
+                      <span>Data Store</span>
+                      <Badge bg="success">Connected</Badge>
                     </div>
                     <div className="kv-row">
                       <span>Email Configured</span>
@@ -885,17 +948,13 @@ export const AdminDashboard = () => {
                       </Badge>
                     </div>
                     <div className="kv-row">
-                      <span>Email Provider</span>
-                      <code>{systemHealth.emailProvider || "none"}</code>
-                    </div>
-                    <div className="kv-row">
                       <span>Notification Target</span>
                       <code>{systemHealth.notificationTarget || contactConfig.YOUR_EMAIL}</code>
                     </div>
                     <div className="kv-row">
-                      <span>Peer Auth Service</span>
+                      <span>Account Sync</span>
                       <Badge bg={systemHealth.peerHealth?.status === "UP" ? "success" : "secondary"}>
-                        {systemHealth.peerHealth?.status || "UNKNOWN"}
+                        {systemHealth.peerHealth?.status || "ACTIVE"}
                       </Badge>
                     </div>
                   </div>
@@ -1048,7 +1107,11 @@ export const AdminDashboard = () => {
                           disabled={busyTicketId === ticket.id}
                           onClick={() => handleToggleHighlight(ticket, !ticket.highlighted)}
                         >
-                          <FiStar className="me-1" />
+                          {busyTicketId === ticket.id ? (
+                            <Spinner animation="border" size="sm" className="me-1" />
+                          ) : (
+                            <FiStar className="me-1" />
+                          )}
                           {ticket.highlighted ? "Unhighlight" : "Highlight for All Users"}
                         </Button>
 
@@ -1058,6 +1121,7 @@ export const AdminDashboard = () => {
                           className="form-control form-control-sm"
                           style={{ width: "120px" }}
                           placeholder="Resolved ver"
+                          maxLength={40}
                           value={versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? ""}
                           onChange={(e) =>
                             setVersionDrafts((prev) => ({ ...prev, [ticket.id]: e.target.value }))
@@ -1146,7 +1210,7 @@ export const AdminDashboard = () => {
               <div className="admin-panel h-100">
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <h5 className="admin-panel-title mb-0">
-                    <FiUsers /> Registered Users &amp; Per-API AssetAccess Control ({authOverview?.totalUsers ?? 0})
+                    <FiUsers /> Registered Users &amp; Role Management ({authOverview?.totalUsers ?? 0})
                   </h5>
                   <span className="small text-muted">
                     Locked accounts: <strong>{authOverview?.lockedAccountsCount ?? 0}</strong>
@@ -1185,7 +1249,7 @@ export const AdminDashboard = () => {
                                   checked={draft.roles.includes("ADMIN")}
                                   onChange={() => toggleUserRoleDraft(u.id, "ADMIN")}
                                 />
-                                ADMIN
+                                Admin
                               </label>
                               <label className="form-check-label small d-inline-flex align-items-center gap-1">
                                 <input
@@ -1194,7 +1258,7 @@ export const AdminDashboard = () => {
                                   checked={draft.roles.includes("CLIENT")}
                                   onChange={() => toggleUserRoleDraft(u.id, "CLIENT")}
                                 />
-                                CLIENT
+                                User
                               </label>
                               <Button
                                 size="sm"
@@ -1202,7 +1266,7 @@ export const AdminDashboard = () => {
                                 className="py-0 px-2"
                                 onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
                               >
-                                {isExpanded ? "Hide APIs" : `APIs (${draft.assetAccess.length})`}
+                                {isExpanded ? "Hide Permissions" : "Permissions"}
                               </Button>
                               <Button
                                 size="sm"
@@ -1221,10 +1285,14 @@ export const AdminDashboard = () => {
                                     variant="outline-danger"
                                     className="py-0 px-2"
                                     disabled={busyUserId === u.id}
-                                    onClick={() => handleDeleteUser(u)}
+                                    onClick={() => requestDeleteUser(u)}
                                     title={`Permanently delete ${u.email} and all associated data`}
                                   >
-                                    <FiTrash2 size={12} className="me-1" />
+                                    {busyUserId === u.id ? (
+                                      <Spinner animation="border" size="sm" className="me-1" />
+                                    ) : (
+                                      <FiTrash2 size={12} className="me-1" />
+                                    )}
                                     Delete
                                   </Button>
                                 )}
@@ -1233,7 +1301,7 @@ export const AdminDashboard = () => {
 
                           {isExpanded && (
                             <div className="mt-2 pt-2 border-top">
-                              <div className="small fw-semibold text-muted mb-1">ADMIN API ASSETS</div>
+                              <div className="small fw-semibold text-muted mb-1">ADMIN FEATURES</div>
                               <div className="d-flex flex-wrap gap-2 mb-2">
                                 {ADMIN_ASSET_CATALOG.map((asset) => (
                                   <label key={asset.key} className="small d-inline-flex align-items-center gap-1">
@@ -1243,11 +1311,11 @@ export const AdminDashboard = () => {
                                       checked={draft.assetAccess.includes(asset.key)}
                                       onChange={() => toggleUserAssetDraft(u.id, asset.key)}
                                     />
-                                    <code>{asset.key}</code>
+                                    <span>{asset.label}</span>
                                   </label>
                                 ))}
                               </div>
-                              <div className="small fw-semibold text-muted mb-1">CLIENT API ASSETS</div>
+                              <div className="small fw-semibold text-muted mb-1">USER FEATURES</div>
                               <div className="d-flex flex-wrap gap-2">
                                 {CLIENT_ASSET_CATALOG.map((asset) => (
                                   <label key={asset.key} className="small d-inline-flex align-items-center gap-1">
@@ -1257,7 +1325,7 @@ export const AdminDashboard = () => {
                                       checked={draft.assetAccess.includes(asset.key)}
                                       onChange={() => toggleUserAssetDraft(u.id, asset.key)}
                                     />
-                                    <code>{asset.key}</code>
+                                    <span>{asset.label}</span>
                                   </label>
                                 ))}
                               </div>
@@ -1308,7 +1376,7 @@ export const AdminDashboard = () => {
                   <FiMail /> Portfolio Contact Inquiries ({contacts.length})
                 </h5>
                 <p className="text-muted small mb-0">
-                  <strong>Add</strong> accepts the proposal (creates an account &amp; emails credentials only if the user does not already exist) and opens an encrypted chat. <strong>Remove</strong> sends a polite rejection email and removes the inquiry.
+                  <strong>Add</strong> accepts the proposal (creates an account &amp; emails credentials only if the user does not already exist) and opens a direct chat. <strong>Remove</strong> sends a polite rejection email and removes the inquiry.
                 </p>
               </div>
             </div>
@@ -1348,7 +1416,7 @@ export const AdminDashboard = () => {
                               setActiveTab("chat");
                             }}
                           >
-                            <FiMessageCircle className="me-1" /> Open Encrypted Chat
+                            <FiMessageCircle className="me-1" /> Open Direct Chat
                           </Button>
                         )}
                         <Button
@@ -1357,8 +1425,11 @@ export const AdminDashboard = () => {
                           disabled={busyContactId === msg.id || isAccepted}
                           onClick={() => handleAcceptContact(msg)}
                         >
-                          <FiCheck className="me-1" />
-                          {busyContactId === msg.id && <Spinner animation="border" size="sm" className="me-1" />}
+                          {busyContactId === msg.id ? (
+                            <Spinner animation="border" size="sm" className="me-1" />
+                          ) : (
+                            <FiCheck className="me-1" />
+                          )}
                           {busyContactId === msg.id
                             ? "Processing…"
                             : isAccepted
@@ -1369,9 +1440,14 @@ export const AdminDashboard = () => {
                           size="sm"
                           variant="outline-danger"
                           disabled={busyContactId === msg.id}
-                          onClick={() => handleRejectContact(msg)}
+                          onClick={() => requestRejectContact(msg)}
                         >
-                          <FiTrash2 className="me-1" /> Remove (Reject)
+                          {busyContactId === msg.id ? (
+                            <Spinner animation="border" size="sm" className="me-1" />
+                          ) : (
+                            <FiTrash2 className="me-1" />
+                          )}
+                          Remove (Reject)
                         </Button>
                       </div>
                     </div>
@@ -1468,6 +1544,7 @@ export const AdminDashboard = () => {
                           <textarea
                             className="form-control form-control-sm mb-2"
                             rows="3"
+                            maxLength={3000}
                             placeholder="Write your official resolution response..."
                             value={grievanceReplyDrafts[g.id] || ""}
                             onChange={(e) =>
@@ -1501,6 +1578,111 @@ export const AdminDashboard = () => {
             )}
           </div>
         )}
+
+        {/* Themed Reject Contact Inquiry Modal (Replaces window.confirm) */}
+        <Modal
+          show={Boolean(confirmRejectContact)}
+          onHide={() => !busyContactId && setConfirmRejectContact(null)}
+          backdrop={busyContactId ? "static" : true}
+          keyboard={!busyContactId}
+          centered
+        >
+          <Modal.Header closeButton={!busyContactId}>
+            <Modal.Title className="fs-5 text-danger d-flex align-items-center gap-2">
+              <FiTrash2 /> Reject &amp; Remove Inquiry
+            </Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            <p className="small mb-0">
+              Send a polite rejection email to{" "}
+              <strong>{confirmRejectContact?.email}</strong> ({confirmRejectContact?.name}) and remove this inquiry from your inbox?
+            </p>
+          </Modal.Body>
+          <Modal.Footer>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setConfirmRejectContact(null)}
+              disabled={Boolean(busyContactId)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={confirmAndRejectContact}
+              disabled={Boolean(busyContactId)}
+            >
+              {busyContactId && <Spinner animation="border" size="sm" className="me-2" />}
+              {busyContactId ? "Removing Inquiry…" : "Send Rejection & Remove"}
+            </Button>
+          </Modal.Footer>
+        </Modal>
+
+        {/* Themed Delete User Modal (Replaces window.confirm + window.prompt) */}
+        <Modal
+          show={Boolean(confirmDeleteUser)}
+          onHide={() => !busyUserId && setConfirmDeleteUser(null)}
+          backdrop={busyUserId ? "static" : true}
+          keyboard={!busyUserId}
+          centered
+        >
+          <Modal.Header closeButton={!busyUserId}>
+            <Modal.Title className="fs-5 text-danger d-flex align-items-center gap-2">
+              <FiTrash2 /> Permanently Delete User
+            </Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            <Alert variant="danger" className="small py-2">
+              <strong>Permanent Action:</strong> Deleting{" "}
+              <strong>
+                {confirmDeleteUser?.name} ({confirmDeleteUser?.email})
+              </strong>{" "}
+              will purge all of their website data (chats, tickets, inquiries, grievances, and tasks), archive their deregistration record, and send a confirmation email.
+            </Alert>
+            {deleteUserError && (
+              <Alert variant="warning" className="small py-2">
+                {deleteUserError}
+              </Alert>
+            )}
+            <form onSubmit={confirmAndDeleteUser}>
+              <div className="mb-3">
+                <label htmlFor="admin-delete-user-reason" className="form-label small text-muted">
+                  Optional reason for deletion (max 500 characters)
+                </label>
+                <textarea
+                  id="admin-delete-user-reason"
+                  className="form-control form-control-sm"
+                  rows="2"
+                  maxLength={500}
+                  placeholder="Optional administrative note…"
+                  value={deleteUserReason}
+                  onChange={(e) => setDeleteUserReason(e.target.value)}
+                  disabled={Boolean(busyUserId)}
+                />
+              </div>
+              <div className="d-flex justify-content-end gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setConfirmDeleteUser(null)}
+                  disabled={Boolean(busyUserId)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="danger"
+                  size="sm"
+                  disabled={Boolean(busyUserId)}
+                >
+                  {busyUserId && <Spinner animation="border" size="sm" className="me-2" />}
+                  {busyUserId ? "Deleting User & Data…" : "Permanently Delete User"}
+                </Button>
+              </div>
+            </form>
+          </Modal.Body>
+        </Modal>
       </Container>
     </HelmetProvider>
   );

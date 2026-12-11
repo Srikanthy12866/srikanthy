@@ -47,7 +47,9 @@ import { TicketTracker } from "../../components/TicketTracker/TicketTracker";
 import { ProjectIssuesModal } from "../../components/HighlightedTickets/HighlightedTickets";
 import { pingMicroservices } from "../../utils/healthCheck";
 import { authService } from "../../utils/authService";
-import { Container, Row, Col, Alert, Modal, Button } from "react-bootstrap";
+import { validateEmail, validateMessageBody, validateName, validateSingleLineField } from "../../utils/validation";
+import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
+import { Container, Row, Col, Alert, Modal, Button, Spinner } from "react-bootstrap";
 
 export const Home = () => {
   const { t } = useTranslation();
@@ -55,6 +57,17 @@ export const Home = () => {
   // Ubuntu Download Center Modal for Go Seeker
   const [showDownloadCenter, setShowDownloadCenter] = useState(false);
   const [showGoSeekIssues, setShowGoSeekIssues] = useState(false);
+  const [downloadingResume, setDownloadingResume] = useState(false);
+
+  const handleResumeDownload = async () => {
+    if (downloadingResume) return;
+    setDownloadingResume(true);
+    try {
+      await triggerResumeDownload("Srikanth_Yepalagunta_Resume.pdf");
+    } finally {
+      setDownloadingResume(false);
+    }
+  };
 
   // Skills filter state
   const [activeSkillCategory, setActiveSkillCategory] = useState("All");
@@ -118,23 +131,53 @@ export const Home = () => {
 
   const handleContactSubmit = async (e) => {
     e.preventDefault();
+    if (formLoading) return;
+
+    const nameCheck = validateName(contactData.name, "Your name");
+    if (!nameCheck.valid) {
+      setFormAlert({ show: true, variant: "danger", message: nameCheck.error, ticketCode: null });
+      return;
+    }
+    const emailCheck = validateEmail(contactData.email, "Your email");
+    if (!emailCheck.valid) {
+      setFormAlert({ show: true, variant: "danger", message: emailCheck.error, ticketCode: null });
+      return;
+    }
+    const subjCheck = validateSingleLineField(contactData.subject, "Subject", { required: true, min: 3, max: 200 });
+    if (!subjCheck.valid) {
+      setFormAlert({ show: true, variant: "danger", message: subjCheck.error, ticketCode: null });
+      return;
+    }
+    const msgCheck = validateMessageBody(contactData.message, "Message", { min: 10, max: 4000 });
+    if (!msgCheck.valid) {
+      setFormAlert({ show: true, variant: "danger", message: msgCheck.error, ticketCode: null });
+      return;
+    }
+
     setFormLoading(true);
     setFormAlert({ show: false, variant: "success", message: "", ticketCode: null });
 
     try {
-      const response = await fetch(contactConfig.apiEndpoint, {
+      const response = await fetchWithTimeout(contactConfig.apiEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(contactData),
+        body: JSON.stringify({
+          name: nameCheck.value,
+          email: emailCheck.value,
+          subject: subjCheck.value,
+          message: msgCheck.value,
+        }),
       });
 
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Failed to submit message.");
+      const data = await safeParseJson(response);
+      if (!response.ok) {
+        throw new Error(extractApiErrorMessage(data, "Failed to submit message.", response.status));
+      }
 
       setFormAlert({
         show: true,
         variant: "success",
-        message: "Thank you! Your message has been sent directly to Srikanth via our backend microservice.",
+        message: "Thank you! Your message has been sent directly to Srikanth.",
         ticketCode: null,
       });
       setContactData({ name: "", email: "", subject: "", message: "" });
@@ -142,7 +185,7 @@ export const Home = () => {
       setFormAlert({
         show: true,
         variant: "danger",
-        message: err.message || "Could not reach backend service. Please check connection.",
+        message: err.message || "Unable to send your message right now. Please try again.",
         ticketCode: null,
       });
     } finally {
@@ -152,25 +195,57 @@ export const Home = () => {
 
   const handleTicketSubmit = async (e) => {
     e.preventDefault();
+    if (formLoading) return;
+
+    const nameCheck = validateName(ticketData.userName, "Reporter name");
+    if (!nameCheck.valid) {
+      setFormAlert({ show: true, variant: "danger", message: nameCheck.error, ticketCode: null });
+      return;
+    }
+    const emailCheck = validateEmail(ticketData.userEmail, "Reporter email");
+    if (!emailCheck.valid) {
+      setFormAlert({ show: true, variant: "danger", message: emailCheck.error, ticketCode: null });
+      return;
+    }
+    const titleCheck = validateSingleLineField(ticketData.title, "Issue title", { required: true, min: 4, max: 200 });
+    if (!titleCheck.valid) {
+      setFormAlert({ show: true, variant: "danger", message: titleCheck.error, ticketCode: null });
+      return;
+    }
+    const descCheck = validateMessageBody(ticketData.description, "Issue description", { min: 10, max: 4000 });
+    if (!descCheck.valid) {
+      setFormAlert({ show: true, variant: "danger", message: descCheck.error, ticketCode: null });
+      return;
+    }
+
     setFormLoading(true);
     setFormAlert({ show: false, variant: "success", message: "", ticketCode: null });
 
     try {
+      const payload = {
+        ...ticketData,
+        userName: nameCheck.value,
+        userEmail: emailCheck.value,
+        title: titleCheck.value,
+        description: descCheck.value,
+      };
       const session = authService.getSession();
       const response = session.isAuthenticated
         ? await authService.authorizedFetch(contactConfig.ticketEndpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(ticketData),
+            body: JSON.stringify(payload),
           })
-        : await fetch(contactConfig.ticketEndpoint, {
+        : await fetchWithTimeout(contactConfig.ticketEndpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(ticketData),
+            body: JSON.stringify(payload),
           });
 
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || data.error || "Failed to create issue ticket.");
+      const data = await safeParseJson(response);
+      if (!response.ok) {
+        throw new Error(extractApiErrorMessage(data, "Failed to create issue ticket.", response.status));
+      }
 
       setFormAlert({
         show: true,
@@ -190,7 +265,7 @@ export const Home = () => {
       setFormAlert({
         show: true,
         variant: "danger",
-        message: err.message || "Failed to submit ticket to backend.",
+        message: err.message || "Unable to submit ticket right now. Please try again.",
         ticketCode: null,
       });
     } finally {
@@ -208,7 +283,7 @@ export const Home = () => {
       {/* 2. Right Side Floating Action Hub */}
       <RightActionDock />
 
-      <main className="portfolio-master-canvas">
+      <div className="portfolio-master-canvas">
         <Helmet>
           <meta charSet="utf-8" />
           <title>{meta.title}</title>
@@ -251,11 +326,17 @@ export const Home = () => {
                 {/* Quick CTA Actions */}
                 <div className="hero-cta-group d-flex flex-wrap gap-3">
                   <button
+                    type="button"
                     className="btn btn-primary custom-btn px-4 py-2"
-                    onClick={() => triggerResumeDownload("Srikanth_Yepalagunta_Resume.pdf")}
+                    disabled={downloadingResume}
+                    onClick={handleResumeDownload}
                   >
-                    <FiDownload className="me-2" />
-                    <span>Download Resume</span>
+                    {downloadingResume ? (
+                      <Spinner animation="border" size="sm" className="me-2" />
+                    ) : (
+                      <FiDownload className="me-2" />
+                    )}
+                    <span>{downloadingResume ? "Downloading Resume…" : "Download Resume"}</span>
                   </button>
                 </div>
               </Col>
@@ -686,11 +767,13 @@ export const Home = () => {
 
                   <div className="mt-auto pt-3 border-top border-secondary-subtle">
                     <button
+                      type="button"
                       className="btn btn-outline-success w-100 d-flex align-items-center justify-content-center gap-2"
-                      onClick={() => triggerResumeDownload("Srikanth_Yepalagunta_Resume.pdf")}
+                      disabled={downloadingResume}
+                      onClick={handleResumeDownload}
                     >
-                      <FiDownload />
-                      <span>Download Latest Resume (PDF)</span>
+                      {downloadingResume ? <Spinner animation="border" size="sm" /> : <FiDownload />}
+                      <span>{downloadingResume ? "Downloading Resume…" : "Download Latest Resume (PDF)"}</span>
                     </button>
                   </div>
                 </div>
@@ -798,8 +881,12 @@ export const Home = () => {
                             className="btn btn-primary custom-btn w-100 py-2 d-flex align-items-center justify-content-center"
                             disabled={formLoading}
                           >
-                            <FiSend className="me-2" />
-                            <span>{formLoading ? "Sending Message..." : "Send Message"}</span>
+                            {formLoading ? (
+                              <Spinner animation="border" size="sm" className="me-2" />
+                            ) : (
+                              <FiSend className="me-2" />
+                            )}
+                            <span>{formLoading ? "Sending Message…" : "Send Message"}</span>
                           </button>
                         </Col>
                       </Row>
@@ -894,8 +981,12 @@ export const Home = () => {
                             className="btn btn-warning custom-btn w-100 py-2 d-flex align-items-center justify-content-center text-dark fw-bold"
                             disabled={formLoading}
                           >
-                            <FiAlertCircle className="me-2" />
-                            <span>{formLoading ? "Submitting Ticket..." : "Log Issue Ticket"}</span>
+                            {formLoading ? (
+                              <Spinner animation="border" size="sm" className="me-2" />
+                            ) : (
+                              <FiAlertCircle className="me-2" />
+                            )}
+                            <span>{formLoading ? "Submitting Ticket…" : "Log Issue Ticket"}</span>
                           </button>
                         </Col>
                       </Row>
@@ -915,7 +1006,7 @@ export const Home = () => {
             </p>
           </Container>
         </footer>
-      </main>
+      </div>
 
       {/* Ubuntu Download Center Modal */}
       <Modal
@@ -925,7 +1016,7 @@ export const Home = () => {
         centered
         className="ubuntu-modal-override"
       >
-        <Modal.Header closeButton closeVariant="white">
+        <Modal.Header closeButton>
           <Modal.Title className="d-flex align-items-center gap-2">
             <SiUbuntu className="text-warning" />
             <span>Go Seeker — Ubuntu / Linux Hardware Telemetry Suite</span>

@@ -60,7 +60,7 @@ export const ProfilePage = () => {
       <HelmetProvider>
         <Container className="profile-page-container py-5 mt-5">
           <Helmet>
-            <title>My Profile | {meta.title}</title>
+            <title>{`My Profile | ${meta.title}`}</title>
           </Helmet>
           <div className="profile-card text-center py-5">
             <FiLock size={34} className="text-primary mb-3" />
@@ -96,7 +96,7 @@ export const ProfilePage = () => {
     <HelmetProvider>
       <Container className="profile-page-container py-5 mt-4">
         <Helmet>
-          <title>My Profile | {meta.title}</title>
+          <title>{`My Profile | ${meta.title}`}</title>
         </Helmet>
 
         <div className="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">

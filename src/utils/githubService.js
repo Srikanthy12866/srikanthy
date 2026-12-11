@@ -4,6 +4,8 @@
  * for Go-Seek and other products from GitHub.
  */
 
+import { fetchWithTimeout } from "./httpClient.js";
+
 /**
  * Parses GitHub owner and repo name from URL
  */
@@ -383,9 +385,9 @@ const githubCache = new Map();
 async function fetchPackageJsonAtRef(owner, repo, ref) {
   try {
     const url = `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/package.json`;
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, {}, 8000);
     if (!res.ok) return null;
-    return await res.json();
+    return await res.json().catch(() => null);
   } catch {
     return null;
   }
@@ -461,44 +463,48 @@ export const fetchGithubRepoDetails = async (repoUrl) => {
 
     // 2. Fetch Releases, Tags, Branches, and package.json Commit History in parallel
     const [relRes, tagsRes, branchesRes, pkgCommitsRes, latestCommitRes] = await Promise.all([
-      fetch(`https://api.github.com/repos/${owner}/${repo}/releases?per_page=30`, {
+      fetchWithTimeout(`https://api.github.com/repos/${owner}/${repo}/releases?per_page=30`, {
         headers: { Accept: "application/vnd.github.v3+json" },
-      }).catch(() => null),
-      fetch(`https://api.github.com/repos/${owner}/${repo}/tags?per_page=30`, {
+      }, 8000).catch(() => null),
+      fetchWithTimeout(`https://api.github.com/repos/${owner}/${repo}/tags?per_page=30`, {
         headers: { Accept: "application/vnd.github.v3+json" },
-      }).catch(() => null),
-      fetch(`https://api.github.com/repos/${owner}/${repo}/branches?per_page=30`, {
+      }, 8000).catch(() => null),
+      fetchWithTimeout(`https://api.github.com/repos/${owner}/${repo}/branches?per_page=30`, {
         headers: { Accept: "application/vnd.github.v3+json" },
-      }).catch(() => null),
-      fetch(`https://api.github.com/repos/${owner}/${repo}/commits?path=package.json&per_page=20`, {
+      }, 8000).catch(() => null),
+      fetchWithTimeout(`https://api.github.com/repos/${owner}/${repo}/commits?path=package.json&per_page=20`, {
         headers: { Accept: "application/vnd.github.v3+json" },
-      }).catch(() => null),
-      fetch(`https://api.github.com/repos/${owner}/${repo}/commits?per_page=1`, {
+      }, 8000).catch(() => null),
+      fetchWithTimeout(`https://api.github.com/repos/${owner}/${repo}/commits?per_page=1`, {
         headers: { Accept: "application/vnd.github.v3+json" },
-      }).catch(() => null),
+      }, 8000).catch(() => null),
     ]);
 
     if (relRes?.ok) {
-      result.releases = await relRes.json();
+      const parsedRel = await relRes.json().catch(() => []);
+      result.releases = Array.isArray(parsedRel) ? parsedRel : [];
       result.isLive = true;
     } else if (relRes?.status === 403) {
       result.rateLimited = true;
     }
 
     if (tagsRes?.ok) {
-      result.tags = await tagsRes.json();
+      const parsedTags = await tagsRes.json().catch(() => []);
+      result.tags = Array.isArray(parsedTags) ? parsedTags : [];
     }
     if (branchesRes?.ok) {
-      result.branches = await branchesRes.json();
+      const parsedBranches = await branchesRes.json().catch(() => []);
+      result.branches = Array.isArray(parsedBranches) ? parsedBranches : [];
     }
 
     let pkgCommits = [];
     if (pkgCommitsRes?.ok) {
-      pkgCommits = await pkgCommitsRes.json();
+      const parsedCommits = await pkgCommitsRes.json().catch(() => []);
+      pkgCommits = Array.isArray(parsedCommits) ? parsedCommits : [];
     }
 
     if (latestCommitRes?.ok) {
-      const commits = await latestCommitRes.json();
+      const commits = await latestCommitRes.json().catch(() => []);
       if (Array.isArray(commits) && commits.length > 0) {
         const c = commits[0];
         result.latestCommit = {

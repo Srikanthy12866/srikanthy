@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
 import "bootstrap/dist/css/bootstrap.min.css";
 import { BrowserRouter as Router, useLocation } from "react-router-dom";
+import { HelmetProvider } from "react-helmet-async";
 import AppRoutes from "./routes";
 import Headermain from "../header";
 import AnimatedCursor from "../hooks/AnimatedCursor";
 import ThemeEffects from "../components/ThemeEffects/ThemeEffects";
+import ErrorBoundary from "../components/ErrorBoundary";
 import { pingMicroservices } from "../utils/healthCheck";
 import "./App.css";
 
@@ -19,7 +21,7 @@ const CURSOR_COLORS = {
 function ScrollToTop(props) {
   const { pathname } = useLocation();
   useEffect(() => {
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, [pathname]);
   return props.children;
 }
@@ -53,22 +55,22 @@ export default function App() {
   const cursorColor = CURSOR_COLORS[activeTheme] || CURSOR_COLORS.dark;
 
   return (
-    <Router basename={BASE_NAME}>
-      <ThemeEffects />
-      <ScrollToTop>
-        <Headermain />
-        <AppRoutes />
-      </ScrollToTop>
-      <div className="cursor__dot">
-        <AnimatedCursor
-          innerSize={15}
-          outerSize={15}
-          color={cursorColor}
-          outerAlpha={0.35}
-          innerScale={0.7}
-          outerScale={5}
-        />
-      </div>
-    </Router>
+    <HelmetProvider>
+      <ErrorBoundary>
+        <Router basename={BASE_NAME}>
+          <a href="#main-content" className="skip-to-content">
+            Skip to main content
+          </a>
+          <ThemeEffects />
+          <ScrollToTop>
+            <Headermain />
+            <main id="main-content" tabIndex={-1}>
+              <AppRoutes />
+            </main>
+          </ScrollToTop>
+          <AnimatedCursor color={cursorColor} outerAlpha={0.18} outerSize={26} outerScale={1.6} />
+        </Router>
+      </ErrorBoundary>
+    </HelmetProvider>
   );
 }

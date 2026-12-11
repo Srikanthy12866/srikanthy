@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Helmet, HelmetProvider } from "react-helmet-async";
-import { Container, Row, Col, Alert, Button, Badge, Spinner } from "react-bootstrap";
+import { Container, Row, Col, Alert, Button, Badge, Spinner, Modal } from "react-bootstrap";
 import {
   FiLock,
   FiSend,
@@ -14,6 +14,13 @@ import {
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
 import { authService, formatLastSeen } from "../../utils/authService";
+import {
+  validateEmail,
+  validatePassword,
+  validateName,
+  validateChatDraft,
+} from "../../utils/validation";
+import { safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
 import "./style.css";
 
 const fmtTime = (val) => {
@@ -52,6 +59,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [newChatEmail, setNewChatEmail] = useState(initialParticipantEmail);
+  const [startingThread, setStartingThread] = useState(false);
+  const [confirmDeleteThread, setConfirmDeleteThread] = useState(null);
   const [deletingThread, setDeletingThread] = useState(false);
   const [permanentlyRemoved, setPermanentlyRemoved] = useState(false);
   const [adminPresence, setAdminPresence] = useState(null);
@@ -83,14 +92,21 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         return;
       }
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeParseJson(res);
         setActiveThread(data.thread || null);
         setMessages(Array.isArray(data.messages) ? data.messages : []);
         setPermanentlyRemoved(Boolean(data.permanentlyRemoved));
+      } else if (!silent) {
+        const errData = await safeParseJson(res);
+        setBanner({
+          show: true,
+          variant: "danger",
+          message: extractApiErrorMessage(errData, "Unable to load conversation. Please try again.", res.status),
+        });
       }
     } catch {
       if (!silent) {
-        setBanner({ show: true, variant: "danger", message: "Unable to load encrypted chat." });
+        setBanner({ show: true, variant: "danger", message: "Unable to load conversation. Please try again." });
       }
     } finally {
       if (!silent) setLoading(false);
@@ -106,8 +122,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         method: "GET",
       });
       if (res.ok) {
-        const list = await res.json();
-        const safe = Array.isArray(list) ? list : [];
+        const list = await safeParseJson(res);
+        const safe = Array.isArray(list) ? list : Array.isArray(list?.value) ? list.value : [];
         setThreads(safe);
         if (activeThread && !safe.some((t) => t.id === activeThread.id)) {
           // Conversation was deleted or user deregistered — vanish immediately from Admin view
@@ -115,12 +131,16 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
           setMessages([]);
         } else if (!activeThread && safe.length > 0) {
           const preferred = initialParticipantEmail
-            ? safe.find((t) => t.participantEmail.toLowerCase() === initialParticipantEmail.toLowerCase()) || safe[0]
+            ? safe.find((t) => (t.participantEmail || "").toLowerCase() === initialParticipantEmail.toLowerCase()) || safe[0]
             : safe[0];
           if (preferred) {
             await loadAdminThreadMessages(preferred.id, true);
           }
         }
+      }
+    } catch {
+      if (!silent) {
+        setBanner({ show: true, variant: "danger", message: "Unable to refresh conversation list." });
       }
     } finally {
       if (!silent) setLoading(false);
@@ -142,10 +162,14 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         return;
       }
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeParseJson(res);
         setActiveThread(data.thread || null);
         setMessages(Array.isArray(data.messages) ? data.messages : []);
         setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, unreadByAdmin: 0 } : t)));
+      }
+    } catch {
+      if (!silent) {
+        setBanner({ show: true, variant: "danger", message: "Unable to load messages for this thread." });
       }
     } finally {
       if (!silent) setLoading(false);
@@ -209,39 +233,42 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
 
   const handleStartAdminThread = async (e) => {
     e.preventDefault();
-    if (!newChatEmail.trim()) return;
-    setLoading(true);
+    const emailCheck = validateEmail(newChatEmail, "User email");
+    if (!emailCheck.valid) {
+      setBanner({ show: true, variant: "warning", message: emailCheck.error });
+      return;
+    }
+    setStartingThread(true);
+    setBanner({ show: false, variant: "info", message: "" });
     try {
       const res = await authService.authorizedFetch(`${contactConfig.chatBaseEndpoint}/admin/threads/start`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: newChatEmail.trim() }),
+        body: JSON.stringify({ email: emailCheck.value }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(data.message || data.error || "Could not start thread.");
+        throw new Error(extractApiErrorMessage(data, "Could not start conversation thread.", res.status));
       }
-      setActiveThread(data.thread);
+      setActiveThread(data.thread || null);
       setMessages(Array.isArray(data.messages) ? data.messages : []);
       setNewChatEmail("");
       await loadAdminThreads(true);
     } catch (err) {
-      setBanner({ show: true, variant: "danger", message: err.message });
+      setBanner({ show: true, variant: "danger", message: err.message || "Could not start thread." });
     } finally {
-      setLoading(false);
+      setStartingThread(false);
     }
   };
 
-  const handleDeleteAdminThread = async (thread) => {
+  const requestDeleteAdminThread = (thread) => {
     if (!thread?.id) return;
-    const label = thread.participantName || thread.participantEmail || `Thread #${thread.id}`;
-    if (
-      !window.confirm(
-        `Delete conversation with ${label}?\n\nIt will immediately be hidden from your Admin view. The user will still be able to view it for 7 days with a warning before it is permanently removed.`
-      )
-    ) {
-      return;
-    }
+    setConfirmDeleteThread(thread);
+  };
+
+  const confirmAndDeleteAdminThread = async () => {
+    const thread = confirmDeleteThread;
+    if (!thread?.id) return;
     setDeletingThread(true);
     setBanner({ show: false, variant: "info", message: "" });
     try {
@@ -249,15 +276,16 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         `${contactConfig.chatBaseEndpoint}/admin/threads/${encodeURIComponent(String(thread.id))}`,
         { method: "DELETE" }
       );
-      const data = await res.json().catch(() => ({}));
+      const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(data.message || data.error || "Failed to delete conversation.");
+        throw new Error(extractApiErrorMessage(data, "Failed to delete conversation.", res.status));
       }
       setThreads((prev) => prev.filter((t) => t.id !== thread.id));
       if (activeThread?.id === thread.id) {
         setActiveThread(null);
         setMessages([]);
       }
+      setConfirmDeleteThread(null);
       setBanner({
         show: true,
         variant: "info",
@@ -274,7 +302,6 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
-    if (!draft.trim()) return;
     if (!isAdmin && activeThread?.deactivated) {
       setBanner({
         show: true,
@@ -288,6 +315,12 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       return;
     }
 
+    const draftCheck = validateChatDraft(draft);
+    if (!draftCheck.valid) {
+      setBanner({ show: true, variant: "warning", message: draftCheck.error });
+      return;
+    }
+
     setSending(true);
     setBanner({ show: false, variant: "info", message: "" });
     try {
@@ -297,11 +330,11 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       const res = await authService.authorizedFetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: draft.trim() }),
+        body: JSON.stringify({ content: draftCheck.value }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(data.message || data.error || "Failed to send message.");
+        throw new Error(extractApiErrorMessage(data, "Failed to send message.", res.status));
       }
       if (data.message) {
         setMessages((prev) => [...prev, data.message]);
@@ -317,7 +350,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       });
       scrollToBottom();
     } catch (err) {
-      setBanner({ show: true, variant: "danger", message: err.message });
+      setBanner({ show: true, variant: "danger", message: err.message || "Failed to send message." });
     } finally {
       setSending(false);
     }
@@ -326,12 +359,30 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setAuthError("");
+    if (authMode === "register") {
+      const nameCheck = validateName(authForm.name, "Full name");
+      if (!nameCheck.valid) {
+        setAuthError(nameCheck.error);
+        return;
+      }
+    }
+    const emailCheck = validateEmail(authForm.email, "Email address");
+    if (!emailCheck.valid) {
+      setAuthError(emailCheck.error);
+      return;
+    }
+    const passCheck = validatePassword(authForm.password, { isRegister: authMode === "register" });
+    if (!passCheck.valid) {
+      setAuthError(passCheck.error);
+      return;
+    }
+
     setAuthBusy(true);
     try {
       if (authMode === "register") {
-        await authService.register(authForm.name.trim(), authForm.email.trim(), authForm.password);
+        await authService.register(authForm.name.trim(), emailCheck.value, authForm.password);
       } else {
-        await authService.login(authForm.email.trim(), authForm.password);
+        await authService.login(emailCheck.value, authForm.password);
       }
       setAuthForm({ name: "", email: "", password: "" });
     } catch (err) {
@@ -379,6 +430,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
               placeholder="Full Name"
               value={authForm.name}
               onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+              maxLength={100}
+              autoComplete="name"
               required
             />
           )}
@@ -388,6 +441,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
             placeholder="Email address"
             value={authForm.email}
             onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+            maxLength={254}
+            autoComplete="email"
             required
           />
           <input
@@ -397,6 +452,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
             value={authForm.password}
             onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
             minLength={authMode === "register" ? 8 : undefined}
+            maxLength={128}
+            autoComplete={authMode === "register" ? "new-password" : "current-password"}
             required
           />
           <Button type="submit" variant="primary" disabled={authBusy}>
@@ -436,7 +493,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
               Client Direct Chat
             </button>
           </div>
-          <span className="small text-muted">Dual access enabled (ADMIN + CLIENT)</span>
+          <span className="small text-muted">Dual view available (Admin &amp; User)</span>
         </div>
       )}
 
@@ -457,8 +514,14 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
             <div className="chat-sidebar-panel">
               <div className="d-flex justify-content-between align-items-center mb-2">
                 <strong className="small">Conversations ({threads.length})</strong>
-                <Button size="sm" variant="outline-secondary" onClick={() => loadAdminThreads()}>
-                  <FiRefreshCw size={13} />
+                <Button
+                  size="sm"
+                  variant="outline-secondary"
+                  onClick={() => loadAdminThreads()}
+                  disabled={loading}
+                  aria-label="Refresh conversations"
+                >
+                  <FiRefreshCw className={loading ? "spin-icon" : ""} size={13} />
                 </Button>
               </div>
 
@@ -469,10 +532,18 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                   placeholder="Start chat by user email…"
                   value={newChatEmail}
                   onChange={(e) => setNewChatEmail(e.target.value)}
+                  maxLength={254}
+                  disabled={startingThread}
                   required
                 />
-                <Button type="submit" size="sm" variant="primary" title="Open or create chat">
-                  <FiPlus />
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="primary"
+                  title="Open or create chat"
+                  disabled={startingThread || !newChatEmail.trim()}
+                >
+                  {startingThread ? <Spinner animation="border" size="sm" /> : <FiPlus />}
                 </Button>
               </form>
 
@@ -552,7 +623,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                   <Button
                     size="sm"
                     variant="outline-danger"
-                    onClick={() => handleDeleteAdminThread(activeThread)}
+                    onClick={() => requestDeleteAdminThread(activeThread)}
                     disabled={deletingThread}
                     title="Delete conversation (hides from Admin; permanently removed after 7 days)"
                   >
@@ -664,6 +735,55 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
           </div>
         </Col>
       </Row>
+
+      {/* Themed Delete Conversation Confirmation Modal (Replaces blocking window.confirm) */}
+      <Modal
+        show={Boolean(confirmDeleteThread)}
+        onHide={() => !deletingThread && setConfirmDeleteThread(null)}
+        backdrop={deletingThread ? "static" : true}
+        keyboard={!deletingThread}
+        centered
+      >
+        <Modal.Header closeButton={!deletingThread}>
+          <Modal.Title className="fs-5 text-danger d-flex align-items-center gap-2">
+            <FiTrash2 /> Delete Conversation
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p className="small mb-2">
+            Are you sure you want to delete the conversation with{" "}
+            <strong>
+              {confirmDeleteThread?.participantName ||
+                confirmDeleteThread?.participantEmail ||
+                `Thread #${confirmDeleteThread?.id}`}
+            </strong>
+            ?
+          </p>
+          <Alert variant="warning" className="small py-2 mb-0">
+            This conversation will immediately vanish from your Admin view. The user will still be able to read it for{" "}
+            <strong>7 days</strong> with a deactivation warning before it is permanently removed.
+          </Alert>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setConfirmDeleteThread(null)}
+            disabled={deletingThread}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={confirmAndDeleteAdminThread}
+            disabled={deletingThread}
+          >
+            {deletingThread && <Spinner animation="border" size="sm" className="me-2" />}
+            {deletingThread ? "Deleting Conversation…" : "Delete Conversation"}
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </div>
   );
 };
@@ -673,7 +793,7 @@ export const ChatPage = () => {
     <HelmetProvider>
       <Container className="py-5 mt-5" style={{ maxWidth: "1180px" }}>
         <Helmet>
-          <title>Chat | {meta.title}</title>
+          <title>{`Chat | ${meta.title}`}</title>
         </Helmet>
         <div className="mb-4">
           <div className="chat-enc-pill mb-2">

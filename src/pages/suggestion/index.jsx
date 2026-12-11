@@ -4,7 +4,9 @@ import { Helmet, HelmetProvider } from "react-helmet-async";
 import { Container, Row, Col, Alert, Form, Button, Spinner } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import { meta, contactConfig } from "../../content_option";
-import { FiArrowLeft, FiHelpCircle, FiCheck, FiSend, FiZap, FiPackage, FiGlobe } from "react-icons/fi";
+import { FiArrowLeft, FiSend, FiZap, FiPackage, FiGlobe } from "react-icons/fi";
+import { validateEmail, validateMessageBody } from "../../utils/validation";
+import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
 
 export const Suggestion = () => {
   const [category, setCategory] = useState("Product (Go Seeker)");
@@ -15,24 +17,41 @@ export const Suggestion = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!suggestion.trim()) return;
+    if (submitting) return;
+
+    if (email && email.trim()) {
+      const emailCheck = validateEmail(email, "Email address");
+      if (!emailCheck.valid) {
+        setAlert({ show: true, variant: "danger", message: emailCheck.error });
+        return;
+      }
+    }
+
+    const msgCheck = validateMessageBody(suggestion, "Suggestion", { min: 10, max: 3000 });
+    if (!msgCheck.valid) {
+      setAlert({ show: true, variant: "danger", message: msgCheck.error });
+      return;
+    }
+
     setSubmitting(true);
     setAlert({ show: false, variant: "success", message: "" });
 
     try {
-      const response = await fetch(contactConfig.apiEndpoint, {
+      const cleanEmail = email && email.trim() ? email.trim().toLowerCase() : "suggestion-box@portfolio.local";
+      const response = await fetchWithTimeout(contactConfig.apiEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: "Portfolio / Product Visitor",
-          email: email || "suggestion-box@portfolio.local",
+          email: cleanEmail,
           subject: `[${category}] User Suggestion & Feature Feedback`,
-          message: suggestion,
+          message: msgCheck.value,
         }),
       });
 
+      const data = await safeParseJson(response);
       if (!response.ok) {
-        throw new Error("Failed to send suggestion.");
+        throw new Error(extractApiErrorMessage(data, "Failed to send suggestion.", response.status));
       }
 
       setAlert({
@@ -58,7 +77,7 @@ export const Suggestion = () => {
       <Container className="suggestion-page-container py-5">
         <Helmet>
           <meta charSet="utf-8" />
-          <title>Suggestions &amp; Ideas | {meta.title}</title>
+          <title>{`Suggestions & Ideas | ${meta.title}`}</title>
           <meta name="description" content="Share your ideas and suggestions for Go Seeker or Srikanth's Portfolio." />
         </Helmet>
 
@@ -125,17 +144,22 @@ export const Suggestion = () => {
                     type="email"
                     placeholder="Enter your email if you'd like a response"
                     className="custom-input"
+                    maxLength={254}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
                 </Form.Group>
 
                 <Form.Group className="mb-4">
-                  <Form.Label className="fw-semibold">Your Idea / Recommendation</Form.Label>
+                  <div className="d-flex justify-content-between align-items-center">
+                    <Form.Label className="fw-semibold">Your Idea / Recommendation</Form.Label>
+                    <span className="small text-muted">{suggestion.length}/3000</span>
+                  </div>
                   <Form.Control
                     as="textarea"
                     rows={6}
                     required
+                    maxLength={3000}
                     placeholder="Describe your suggestion in detail (e.g., additional Linux sysfs hardware sensors, warehouse logistics enhancements, dark/light theme tweaks)..."
                     className="custom-input"
                     value={suggestion}

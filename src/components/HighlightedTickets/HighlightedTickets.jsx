@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Modal } from "react-bootstrap";
+import { Modal, Spinner } from "react-bootstrap";
 import { FiAlertTriangle, FiBookmark, FiRefreshCw, FiClock, FiCheckCircle, FiTag } from "react-icons/fi";
 import { contactConfig } from "../../content_option";
+import { fetchWithTimeout, safeParseJson } from "../../utils/httpClient";
 import "./style.css";
 
 export const HighlightedTickets = ({
@@ -20,13 +21,13 @@ export const HighlightedTickets = ({
       const url = source
         ? `${contactConfig.highlightedTicketsEndpoint}?source=${encodeURIComponent(source)}`
         : contactConfig.highlightedTicketsEndpoint;
-      const res = await fetch(url, { headers: { Accept: "application/json" } });
+      const res = await fetchWithTimeout(url, { headers: { Accept: "application/json" } }, 15000);
       if (!res.ok) {
         setItems([]);
         return;
       }
-      const data = await res.json();
-      setItems(Array.isArray(data) ? data : []);
+      const data = await safeParseJson(res);
+      setItems(Array.isArray(data) ? data : Array.isArray(data?.value) ? data.value : []);
     } catch {
       setItems([]);
     } finally {
@@ -62,12 +63,16 @@ export const HighlightedTickets = ({
           disabled={loading}
           title="Refresh highlighted tickets"
         >
-          <FiRefreshCw className={loading ? "spin-icon" : ""} size={14} /> Refresh
+          {loading ? <Spinner animation="border" size="sm" /> : <FiRefreshCw size={14} />}
+          <span>{loading ? "Refreshing…" : "Refresh"}</span>
         </button>
       </div>
 
       {loading ? (
-        <div className="highlighted-loading">Loading highlighted issues…</div>
+        <div className="highlighted-loading d-flex align-items-center gap-2" role="status">
+          <Spinner animation="border" size="sm" />
+          <span>Loading highlighted issues…</span>
+        </div>
       ) : items.length === 0 ? (
         <div className="highlighted-empty-state">
           <FiCheckCircle size={24} className="mb-2 text-success" />

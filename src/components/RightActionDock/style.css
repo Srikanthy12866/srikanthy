@@ -33,7 +33,6 @@
     position: relative;
     cursor: pointer;
     transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-    outline: none;
     text-decoration: none;
 }
 
@@ -54,16 +53,16 @@
 
 /* Specific button styles */
 .action-btn.hire-btn {
-    color: #38bdf8;
-    background: rgba(56, 189, 248, 0.12);
+    color: var(--accent-color);
+    background: var(--badge-bg);
 }
 
 .action-btn.hire-btn:hover {
-    background: rgba(56, 189, 248, 0.25);
+    background: var(--accent-glow);
 }
 
 .action-btn.resume-btn:hover {
-    color: #34d399;
+    color: var(--success-text);
 }
 
 .action-btn.downloading {
@@ -179,23 +178,25 @@
     color: var(--text-color);
 }
 
-/* Mobile Responsiveness */
+/* Mobile Responsiveness — positioned cleanly below fixed header so pills never collide */
 @media (max-width: 991px) {
     .right-action-dock {
-        top: 20px;
-        right: 16px;
+        top: 64px;
+        right: 12px;
         transform: none;
+        z-index: 880;
     }
 
     .right-glass-rail {
         flex-direction: row;
         padding: 4px 8px;
         border-radius: 30px;
+        gap: 4px;
     }
 
     .action-btn {
-        width: 36px;
-        height: 36px;
+        width: 34px;
+        height: 34px;
     }
 
     .action-tooltip {

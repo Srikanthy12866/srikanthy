@@ -6,23 +6,26 @@
  * - Automatic session validation and 401 retry via authorizedFetch()
  */
 
+import { validateEmail, validateName, validatePassword, validateMessageBody } from "./validation.js";
+import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "./httpClient.js";
+
 const AUTH_BASE_URL =
-  import.meta.env.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com";
+  import.meta.env?.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com";
 
 export const ADMIN_ASSET_CATALOG = [
-  { key: "asset:admin:dashboard", label: "Admin Dashboard & Analytics API" },
-  { key: "asset:admin:notifications", label: "Admin Test Email Notification API" },
-  { key: "asset:admin:users", label: "Admin Users & Access Management API" },
-  { key: "asset:tickets:admin", label: "Admin All Tickets / Status / Highlight API" },
-  { key: "asset:contacts:admin", label: "Admin Contact Inquiries (Add/Remove) API" },
-  { key: "asset:chat:admin", label: "Admin Multi-Thread Encrypted Chat API" },
-  { key: "asset:resume:admin", label: "Admin Resume Upload API" },
+  { key: "asset:admin:dashboard", label: "Dashboard & Analytics" },
+  { key: "asset:admin:notifications", label: "Email Notifications" },
+  { key: "asset:admin:users", label: "User & Role Management" },
+  { key: "asset:tickets:admin", label: "Ticket Resolution & Highlights" },
+  { key: "asset:contacts:admin", label: "Contact Inquiry Moderation" },
+  { key: "asset:chat:admin", label: "Admin Direct Chat" },
+  { key: "asset:resume:admin", label: "Resume Management" },
 ];
 
 export const CLIENT_ASSET_CATALOG = [
-  { key: "asset:tickets:client", label: "Client My Tickets & Tracker API" },
-  { key: "asset:chat:client", label: "Client Direct Encrypted Chat API" },
-  { key: "asset:tasks:client", label: "Client Tasks API" },
+  { key: "asset:tickets:client", label: "My Tickets & Tracker" },
+  { key: "asset:chat:client", label: "Direct Chat" },
+  { key: "asset:tasks:client", label: "Tasks" },
 ];
 
 const STORAGE_KEYS = {
@@ -37,33 +40,47 @@ let refreshPromise = null;
 function decodeJwtPayload(token) {
   if (!token || typeof token !== "string") return null;
   try {
-    const parts = token.split(".");
-    if (parts.length < 2) return null;
+    const parts = token.trim().split(".");
+    if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return null;
     const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
     const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
-    return JSON.parse(atob(padded));
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const jsonStr = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    const parsed = JSON.parse(jsonStr);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed;
   } catch {
     return null;
   }
 }
 
 function isTokenExpired(claims, skewSeconds = 10) {
-  if (!claims || typeof claims.exp !== "number") return false;
+  if (!claims) return true;
+  if (claims.exp === undefined || claims.exp === null) return false;
+  if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= 0) {
+    return true;
+  }
   return Date.now() >= (claims.exp - skewSeconds) * 1000;
 }
 
 function normalizeUserAccess(user, token) {
-  if (!user && !token) return null;
+  const safeUser = user && typeof user === "object" && !Array.isArray(user) ? user : null;
+  if (!safeUser && !token) return null;
   const claims = decodeJwtPayload(token);
-  if (!user && !claims) return null;
+  if (!safeUser && !claims) return null;
 
   // Prefer signed JWT claims over mutable sessionStorage user fields to prevent client-side RBAC tampering
-  const primaryRole = (claims?.role || user?.role || "CLIENT").toUpperCase();
+  const rawPrimaryRole =
+    (typeof claims?.role === "string" && claims.role) ||
+    (typeof safeUser?.role === "string" && safeUser.role) ||
+    "CLIENT";
+  const primaryRole = rawPrimaryRole.trim().toUpperCase() || "CLIENT";
 
   const rawRoles = Array.isArray(claims?.roles) && claims.roles.length > 0
     ? claims.roles
-    : Array.isArray(user?.roles) && user.roles.length > 0
-    ? user.roles
+    : Array.isArray(safeUser?.roles) && safeUser.roles.length > 0
+    ? safeUser.roles
     : primaryRole === "ADMIN"
     ? ["ADMIN", "CLIENT"]
     : ["CLIENT"];
@@ -73,26 +90,34 @@ function normalizeUserAccess(user, token) {
     ? claims.assetAccess
     : Array.isArray(claims?.permissions)
     ? claims.permissions
-    : Array.isArray(user?.assetAccess)
-    ? user.assetAccess
-    : Array.isArray(user?.permissions)
-    ? user.permissions
+    : Array.isArray(safeUser?.assetAccess)
+    ? safeUser.assetAccess
+    : Array.isArray(safeUser?.permissions)
+    ? safeUser.permissions
     : [
         ...(roles.includes("ADMIN") ? ADMIN_ASSET_CATALOG.map((a) => a.key) : []),
         ...(roles.includes("CLIENT") || roles.includes("USER") ? CLIENT_ASSET_CATALOG.map((a) => a.key) : []),
       ];
   const assetAccess = Array.from(new Set(rawAssets.map((a) => String(a).trim().toLowerCase()).filter(Boolean)));
 
+  const rawEmail =
+    (typeof claims?.sub === "string" && claims.sub) ||
+    (typeof safeUser?.email === "string" && safeUser.email) ||
+    "";
+
   return {
-    id: claims?.userId ?? claims?.uid ?? user?.id ?? user?.userId ?? null,
-    name: claims?.name || user?.name || "",
-    email: (claims?.sub || user?.email || "").toLowerCase(),
+    id: claims?.userId ?? claims?.uid ?? safeUser?.id ?? safeUser?.userId ?? null,
+    name:
+      (typeof claims?.name === "string" && claims.name) ||
+      (typeof safeUser?.name === "string" && safeUser.name) ||
+      "",
+    email: rawEmail.trim().toLowerCase(),
     role: primaryRole,
     roles,
     assetAccess,
-    createdAt: claims?.createdAt || user?.createdAt || null,
-    lastActiveAt: user?.lastActiveAt || null,
-    online: Boolean(user?.online),
+    createdAt: claims?.createdAt || safeUser?.createdAt || null,
+    lastActiveAt: safeUser?.lastActiveAt || null,
+    online: Boolean(safeUser?.online),
   };
 }
 
@@ -141,13 +166,7 @@ function notify() {
 }
 
 async function parseJsonSafely(response) {
-  const text = await response.text();
-  if (!text) return {};
-  try {
-    return JSON.parse(text);
-  } catch {
-    return { error: text };
-  }
+  return safeParseJson(response);
 }
 
 export function formatLastSeen(lastActiveAt, online = false) {
@@ -186,11 +205,12 @@ export const authService = {
   getSession() {
     const { token, refreshToken, user } = readState();
     const claims = decodeJwtPayload(token);
-    const expiredWithoutRefresh = Boolean(token && isTokenExpired(claims) && !refreshToken);
+    const invalidToken = Boolean(token && !claims);
+    const expiredWithoutRefresh = Boolean(token && (invalidToken || (isTokenExpired(claims) && !refreshToken)));
     const roles = expiredWithoutRefresh ? [] : user?.roles || [];
     const assetAccess = expiredWithoutRefresh ? [] : user?.assetAccess || [];
     const role = expiredWithoutRefresh ? "USER" : (user?.role || "USER").toUpperCase();
-    const isAuthenticated = Boolean(token && user?.email && !expiredWithoutRefresh);
+    const isAuthenticated = Boolean(token && claims && user?.email && !expiredWithoutRefresh);
     const hasAdminAccess = Boolean(
       isAuthenticated &&
         (role === "ADMIN" || roles.includes("ADMIN") || assetAccess.some((a) => a.includes(":admin")))
@@ -226,28 +246,36 @@ export const authService = {
   },
 
   async login(email, password) {
-    const res = await fetch(`${AUTH_BASE_URL}/api/auth/login`, {
+    const emailCheck = validateEmail(email, "Email address");
+    if (!emailCheck.valid) {
+      throw new Error(emailCheck.error);
+    }
+    const passCheck = validatePassword(password, { isRegister: false });
+    if (!passCheck.valid) {
+      throw new Error(passCheck.error);
+    }
+
+    const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ email: email.trim(), password }),
+      body: JSON.stringify({ email: emailCheck.value, password }),
     });
 
     const data = await parseJsonSafely(res);
     if (!res.ok) {
-      const msg =
-        data.message ||
-        data.error ||
-        (data.details && Object.values(data.details).join(", ")) ||
-        "Invalid email or password.";
-      throw new Error(msg);
+      throw new Error(extractApiErrorMessage(data, "Invalid email or password.", res.status));
     }
 
-    const token = data.token || data.accessToken || "";
-    const refreshToken = data.refreshToken || "";
+    const token = typeof (data.token || data.accessToken) === "string" ? (data.token || data.accessToken).trim() : "";
+    const claims = decodeJwtPayload(token);
+    if (!token || !claims || isTokenExpired(claims)) {
+      throw new Error("Invalid or expired authentication token received from server.");
+    }
+    const refreshToken = typeof data.refreshToken === "string" ? data.refreshToken.trim() : "";
     const user = {
       id: data.userId ?? data.id ?? null,
-      name: data.name || email.trim(),
-      email: data.email || email.trim().toLowerCase(),
+      name: data.name || emailCheck.value,
+      email: data.email || emailCheck.value,
       role: (data.role || "CLIENT").toUpperCase(),
       roles: data.roles,
       assetAccess: data.assetAccess || data.permissions,
@@ -259,34 +287,44 @@ export const authService = {
   },
 
   async register(name, email, password) {
-    const normalizedEmail = (email || "").trim().toLowerCase();
+    const nameCheck = validateName(name, "Full name");
+    if (!nameCheck.valid) {
+      throw new Error(nameCheck.error);
+    }
+    const emailCheck = validateEmail(email, "Email address");
+    if (!emailCheck.valid) {
+      throw new Error(emailCheck.error);
+    }
+    const passCheck = validatePassword(password, { isRegister: true });
+    if (!passCheck.valid) {
+      throw new Error(passCheck.error);
+    }
 
-    const res = await fetch(`${AUTH_BASE_URL}/api/auth/register`, {
+    const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
-        name: name.trim(),
-        email: normalizedEmail,
+        name: nameCheck.value,
+        email: emailCheck.value,
         password,
       }),
     });
 
     const data = await parseJsonSafely(res);
     if (!res.ok) {
-      const msg =
-        data.message ||
-        data.error ||
-        (data.details && Object.values(data.details).join(", ")) ||
-        "Registration failed. Please check your details.";
-      throw new Error(msg);
+      throw new Error(extractApiErrorMessage(data, "Registration failed. Please check your details.", res.status));
     }
 
-    const token = data.token || data.accessToken || "";
-    const refreshToken = data.refreshToken || "";
+    const token = typeof (data.token || data.accessToken) === "string" ? (data.token || data.accessToken).trim() : "";
+    const claims = decodeJwtPayload(token);
+    if (!token || !claims || isTokenExpired(claims)) {
+      throw new Error("Invalid or expired authentication token received from server.");
+    }
+    const refreshToken = typeof data.refreshToken === "string" ? data.refreshToken.trim() : "";
     const user = {
       id: data.userId ?? data.id ?? null,
-      name: data.name || name.trim(),
-      email: data.email || normalizedEmail,
+      name: data.name || nameCheck.value,
+      email: data.email || emailCheck.value,
       role: (data.role || "CLIENT").toUpperCase(),
       roles: data.roles,
       assetAccess: data.assetAccess || data.permissions,
@@ -305,7 +343,7 @@ export const authService = {
 
     refreshPromise = (async () => {
       try {
-        const res = await fetch(`${AUTH_BASE_URL}/api/auth/refresh`, {
+        const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/refresh`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ refreshToken }),
@@ -317,9 +355,10 @@ export const authService = {
         }
 
         const data = await parseJsonSafely(res);
-        const newToken = data.accessToken || data.token || "";
-        const newRefresh = data.refreshToken || "";
-        if (!newToken) {
+        const newToken = typeof (data.accessToken || data.token) === "string" ? (data.accessToken || data.token).trim() : "";
+        const newRefresh = typeof data.refreshToken === "string" ? data.refreshToken.trim() : "";
+        const newClaims = decodeJwtPayload(newToken);
+        if (!newToken || !newClaims || isTokenExpired(newClaims)) {
           this.clearSession();
           return null;
         }
@@ -385,15 +424,37 @@ export const authService = {
   },
 
   async updateUserAccess(userId, roles, assetAccess) {
-    const safeUserId = encodeURIComponent(String(userId));
+    if (
+      userId === null ||
+      userId === undefined ||
+      typeof userId === "object" ||
+      typeof userId === "boolean" ||
+      String(userId).trim() === ""
+    ) {
+      throw new Error("A valid user ID is required.");
+    }
+    if (!Array.isArray(roles) || roles.length === 0) {
+      throw new Error("At least one role must be assigned.");
+    }
+    const ALLOWED_ROLES = new Set(["ADMIN", "CLIENT", "USER"]);
+    const normalizedRoles = roles
+      .map((r) => (typeof r === "string" ? r.trim().toUpperCase() : ""))
+      .filter(Boolean);
+    if (normalizedRoles.length === 0 || normalizedRoles.some((r) => !ALLOWED_ROLES.has(r))) {
+      throw new Error("Invalid role specified.");
+    }
+    const safeUserId = encodeURIComponent(String(userId).trim());
     const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/admin/users/${safeUserId}/access`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ roles, assetAccess }),
+      body: JSON.stringify({
+        roles: Array.from(new Set(normalizedRoles)),
+        assetAccess: Array.isArray(assetAccess) ? assetAccess.filter((a) => typeof a === "string") : [],
+      }),
     });
     const data = await parseJsonSafely(res);
     if (!res.ok) {
-      throw new Error(data.message || data.error || "Failed to update user roles and asset permissions.");
+      throw new Error(extractApiErrorMessage(data, "Failed to update user roles and asset permissions.", res.status));
     }
 
     // If the currently signed-in admin edited their own permissions, rotate token immediately
@@ -412,15 +473,35 @@ export const authService = {
   },
 
   async deleteUserByAdmin(userId, reason = "") {
-    const safeUserId = encodeURIComponent(String(userId));
+    if (
+      userId === null ||
+      userId === undefined ||
+      typeof userId === "object" ||
+      typeof userId === "boolean" ||
+      String(userId).trim() === ""
+    ) {
+      throw new Error("A valid user ID is required.");
+    }
+    if (reason !== null && reason !== undefined && reason !== "") {
+      const reasonCheck = validateMessageBody(reason, "Deletion reason", {
+        required: false,
+        min: 0,
+        max: 500,
+      });
+      if (!reasonCheck.valid) {
+        throw new Error(reasonCheck.error);
+      }
+    }
+    const safeUserId = encodeURIComponent(String(userId).trim());
+    const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 500) : "";
     const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/admin/users/${safeUserId}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: reason ? reason.trim() : "" }),
+      body: JSON.stringify({ reason: cleanReason }),
     });
     const data = await parseJsonSafely(res);
     if (!res.ok) {
-      throw new Error(data.message || data.error || "Failed to delete user account.");
+      throw new Error(extractApiErrorMessage(data, "Failed to delete user account.", res.status));
     }
     return data;
   },
@@ -430,13 +511,17 @@ export const authService = {
     this.clearSession();
     if (token) {
       try {
-        await fetch(`${AUTH_BASE_URL}/api/auth/logout`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "application/json",
+        await fetchWithTimeout(
+          `${AUTH_BASE_URL}/api/auth/logout`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: "application/json",
+            },
           },
-        });
+          8000
+        );
       } catch {
         // Best-effort server-side revocation
       }
@@ -444,14 +529,31 @@ export const authService = {
   },
 
   async deleteMyAccountAndData(reason = "") {
+    if (!readState().token) {
+      throw new Error("You must be signed in to delete your account.");
+    }
+    if (reason !== null && reason !== undefined && reason !== "") {
+      const reasonCheck = validateMessageBody(reason, "Reason for leaving", {
+        required: false,
+        min: 0,
+        max: 500,
+      });
+      if (!reasonCheck.valid) {
+        throw new Error(reasonCheck.error);
+      }
+    }
+    const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 500) : "";
     const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/me`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: reason ? reason.trim() : "" }),
+      body: JSON.stringify({ reason: cleanReason }),
     });
     const data = await parseJsonSafely(res);
     if (!res.ok) {
-      throw new Error(data.message || data.error || "Failed to delete your account and data.");
+      if (res.status === 401 || res.status === 404) {
+        this.clearSession();
+      }
+      throw new Error(extractApiErrorMessage(data, "Failed to delete your account and data.", res.status));
     }
     this.clearSession();
     return data;
@@ -504,13 +606,14 @@ export const authService = {
   },
 
   async authorizedFetch(url, options = {}) {
+    const { timeoutMs = 20000, ...fetchOpts } = options;
     const makeRequest = (bearerToken) => {
-      const headers = new Headers(options.headers || {});
+      const headers = new Headers(fetchOpts.headers || {});
       if (!headers.has("Accept")) headers.set("Accept", "application/json");
       if (bearerToken) {
         headers.set("Authorization", `Bearer ${bearerToken}`);
       }
-      return fetch(url, { ...options, headers });
+      return fetchWithTimeout(url, { ...fetchOpts, headers }, timeoutMs);
     };
 
     const { token } = readState();

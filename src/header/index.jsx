@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from "react";
 import "./style.css";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { FiShield, FiMessageCircle, FiList, FiUser } from "react-icons/fi";
 import { logotext, contactConfig } from "../content_option";
 import Themetoggle from "../components/themetoggle";
 import { authService } from "../utils/authService";
+import { safeParseJson } from "../utils/httpClient";
 
 const Headermain = () => {
+  const location = useLocation();
   const [session, setSession] = useState(() => authService.getSession());
   const [unreadChat, setUnreadChat] = useState(0);
 
@@ -54,7 +56,7 @@ const Headermain = () => {
           method: "GET",
         });
         if (!cancelled && res.ok) {
-          const data = await res.json();
+          const data = await safeParseJson(res);
           setUnreadChat(Number(data.unreadCount || 0));
         }
       } catch {
@@ -80,11 +82,16 @@ const Headermain = () => {
   const showAdminConsoleMenu =
     !session.isAuthenticated || session.hasAdminAccess;
 
+  const isTicketsActive = location.pathname === "/contact";
+  const isChatActive = location.pathname === "/chat";
+  const isProfileActive = location.pathname === "/profile";
+  const isAdminActive = location.pathname === "/admin";
+
   return (
     <>
       <header className="fixed-top site__header">
-        <div className="d-flex align-items-center justify-content-between">
-          <Link className="navbar-brand nav_ac" to="/">
+        <nav className="d-flex align-items-center justify-content-between" aria-label="Primary navigation">
+          <Link className="navbar-brand nav_ac" to="/" aria-current={location.pathname === "/" ? "page" : undefined}>
             {logotext}
           </Link>
           <div className="d-flex align-items-center gap-2 flex-wrap justify-content-end">
@@ -92,8 +99,9 @@ const Headermain = () => {
             {showClientTicketsMenu && (
               <Link
                 to="/contact?tab=registry"
-                className="header-admin-pill"
-                title="Client Menu: My Tickets & Status"
+                className={`header-admin-pill ${isTicketsActive ? "is-current-route" : ""}`}
+                aria-current={isTicketsActive ? "page" : undefined}
+                title="My Tickets & Status"
               >
                 <FiList size={15} />
                 <span className="d-none d-sm-inline">My Tickets</span>
@@ -103,17 +111,12 @@ const Headermain = () => {
             {showClientChatMenu && (
               <Link
                 to="/chat"
-                className="header-admin-pill"
-                title={
-                  session.hasAdminAccess && session.hasClientAccess
-                    ? "Encrypted Chat (Admin & Client Access)"
-                    : "Client Menu: Encrypted Direct Chat"
-                }
+                className={`header-admin-pill ${isChatActive ? "is-current-route" : ""}`}
+                aria-current={isChatActive ? "page" : undefined}
+                title="Direct Chat"
               >
                 <FiMessageCircle size={15} />
-                <span className="d-none d-sm-inline">
-                  {session.isAuthenticated && session.hasClientAccess ? "Client Chat" : "Chat"}
-                </span>
+                <span className="d-none d-sm-inline">Chat</span>
                 {unreadChat > 0 && (
                   <span className="badge bg-danger rounded-pill" style={{ fontSize: "0.7rem" }}>
                     {unreadChat}
@@ -126,7 +129,8 @@ const Headermain = () => {
             {session.isAuthenticated && (
               <Link
                 to="/profile"
-                className="header-admin-pill"
+                className={`header-admin-pill ${isProfileActive ? "is-current-route" : ""}`}
+                aria-current={isProfileActive ? "page" : undefined}
                 title={`View Profile (${session.user?.email || ""})`}
               >
                 <FiUser size={15} />
@@ -138,29 +142,20 @@ const Headermain = () => {
             {showAdminConsoleMenu && (
               <Link
                 to="/admin"
-                className={`header-admin-pill ${session.hasAdminAccess ? "is-admin-active" : ""}`}
-                title={
-                  session.hasAdminAccess
-                    ? session.hasClientAccess
-                      ? "Admin Console (Active Access: ADMIN + CLIENT)"
-                      : "Admin Console (Active Access: ADMIN)"
-                    : "Login as Administrator"
-                }
+                className={`header-admin-pill ${session.hasAdminAccess ? "is-admin-active" : ""} ${isAdminActive ? "is-current-route" : ""}`}
+                aria-current={isAdminActive ? "page" : undefined}
+                title={session.hasAdminAccess ? "Admin Console" : "Admin Login"}
               >
                 <FiShield size={15} />
-                <span>
-                  {session.hasAdminAccess
-                    ? session.hasClientAccess
-                      ? "Admin + Client"
-                      : "Admin Console"
-                    : "Admin Login"}
+                <span className="d-none d-sm-inline">
+                  {session.hasAdminAccess ? "Admin Console" : "Admin Login"}
                 </span>
               </Link>
             )}
 
             <Themetoggle />
           </div>
-        </div>
+        </nav>
       </header>
       <div className="br-top"></div>
       <div className="br-bottom"></div>

@@ -180,7 +180,7 @@ export const Products = () => {
       <Container className="About-header products_section pb-5">
         <Helmet>
           <meta charSet="utf-8" />
-          <title> Products | {meta.title} </title>
+          <title>{`Products | ${meta.title}`}</title>
           <meta name="description" content={meta.description} />
         </Helmet>
 
@@ -214,11 +214,14 @@ export const Products = () => {
               id="product-search-input"
               className="products-search-input"
               placeholder={t("search_products")}
+              aria-label={t("search_products")}
+              maxLength={120}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
             {searchQuery && (
               <button
+                type="button"
                 className="clear-search-btn"
                 onClick={() => setSearchQuery("")}
                 title="Clear search"
@@ -239,6 +242,7 @@ export const Products = () => {
               return (
                 <button
                   key={category}
+                  type="button"
                   className={`filter-pill ${
                     selectedCategory === category ? "active" : ""
                   }`}
@@ -263,6 +267,7 @@ export const Products = () => {
               Try adjusting your search terms or filter selection.
             </p>
             <button
+              type="button"
               className="btn btn-outline-secondary mt-3 px-4 py-2"
               onClick={() => {
                 setSelectedCategory("All");
@@ -285,6 +290,7 @@ export const Products = () => {
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
                       handleOpenProduct(product, "overview");
                     }
                   }}

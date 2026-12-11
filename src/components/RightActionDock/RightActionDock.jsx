@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import "./style.css";
 import { Link } from "react-router-dom";
+import { Spinner } from "react-bootstrap";
 import {
   FiSend,
   FiPackage,
@@ -64,14 +65,17 @@ export const RightActionDock = () => {
 
         {/* 4. Download Resume -> Stream PDF from backend */}
         <button
+          type="button"
           className={`action-btn resume-btn ${downloading ? "downloading" : ""}`}
           onClick={handleDownload}
-          title="Download Resume (Google Drive Stream)"
+          disabled={downloading}
+          aria-busy={downloading}
+          title="Download Resume (PDF)"
           aria-label="Download Resume"
         >
-          <FiDownload className="action-icon" />
+          {downloading ? <Spinner animation="border" size="sm" /> : <FiDownload className="action-icon" />}
           <span className="action-tooltip">
-            {downloading ? "Streaming PDF..." : "Download Resume"}
+            {downloading ? "Downloading PDF…" : "Download Resume"}
           </span>
         </button>
 

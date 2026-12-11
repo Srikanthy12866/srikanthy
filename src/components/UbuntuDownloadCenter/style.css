@@ -134,14 +134,14 @@
 }
 
 .detected-os-pill.verified {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--success-text, #10b981);
   border: 1px solid rgba(16, 185, 129, 0.4);
 }
 
 .detected-os-pill.non-linux {
-  background: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--warning-text, #f59e0b);
   border: 1px solid rgba(245, 158, 11, 0.4);
 }
 
@@ -185,8 +185,8 @@
 
 /* GitHub Live Strip */
 .github-live-strip {
-  background: rgba(0, 0, 0, 0.18);
-  border: 1px solid rgba(128, 128, 128, 0.2);
+  background: var(--primary-color);
+  border: 1px solid var(--card-border);
   border-radius: 8px;
   padding: 8px 14px;
   font-size: 0.82rem;
@@ -197,7 +197,7 @@
   align-items: center;
   gap: 6px;
   font-weight: 600;
-  color: #10b981;
+  color: var(--success-text, #10b981);
 }
 
 .live-dot {
@@ -636,8 +636,8 @@
 }
 
 .card-versions-box {
-  background: rgba(0, 0, 0, 0.15);
-  border: 1px solid rgba(128, 128, 128, 0.2);
+  background: var(--primary-color);
+  border: 1px solid var(--card-border);
   border-radius: 8px;
   padding: 8px 10px;
 }

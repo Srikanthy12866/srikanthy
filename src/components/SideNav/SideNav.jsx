@@ -56,15 +56,24 @@ export const SideNav = () => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Close flyout only when clicking completely outside the dock
+  // Close flyout on outside click or Escape key
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (socialWrapperRef.current && !socialWrapperRef.current.contains(e.target)) {
         setShowSocials(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setShowSocials(false);
+      }
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const scrollTo = (id) => {
@@ -84,9 +93,11 @@ export const SideNav = () => {
           return (
             <button
               key={item.id}
+              type="button"
               className={`dock-nav-item ${isActive ? "active" : ""}`}
               onClick={() => scrollTo(item.id)}
               aria-label={item.label}
+              aria-current={isActive ? "location" : undefined}
               title={item.label}
             >
               <span className="dock-icon-wrapper">
@@ -110,6 +121,8 @@ export const SideNav = () => {
               e.stopPropagation();
               setShowSocials((prev) => !prev);
             }}
+            aria-expanded={showSocials}
+            aria-haspopup="true"
             title="Social Profiles"
             aria-label="Social Profiles"
           >

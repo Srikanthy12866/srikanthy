@@ -199,3 +199,20 @@
   color: var(--success-text, #22c55e);
   font-weight: 600;
 }
+
+@media (max-width: 991px) {
+  .chat-sidebar-panel {
+    height: auto;
+    max-height: 290px;
+  }
+
+  .chat-main-panel {
+    height: 70vh;
+    min-height: 420px;
+    max-height: 620px;
+  }
+
+  .chat-bubble {
+    max-width: 90%;
+  }
+}

@@ -1,31 +1,49 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Spinner } from "react-bootstrap";
 import { Home } from "../pages/home";
-import { Products } from "../pages/products";
-import { ContactUs } from "../pages/contact";
-import { About } from "../pages/about";
-import { Suggestion } from "../pages/suggestion";
-import { AdminDashboard } from "../pages/admin";
-import { ChatPage } from "../pages/chat";
-import { ProfilePage } from "../pages/profile";
+
+const Products = lazy(() => import("../pages/products").then((m) => ({ default: m.Products })));
+const ContactUs = lazy(() => import("../pages/contact").then((m) => ({ default: m.ContactUs })));
+const About = lazy(() => import("../pages/about").then((m) => ({ default: m.About })));
+const Suggestion = lazy(() => import("../pages/suggestion").then((m) => ({ default: m.Suggestion })));
+const AdminDashboard = lazy(() => import("../pages/admin").then((m) => ({ default: m.AdminDashboard })));
+const ChatPage = lazy(() => import("../pages/chat").then((m) => ({ default: m.ChatPage })));
+const ProfilePage = lazy(() => import("../pages/profile").then((m) => ({ default: m.ProfilePage })));
+
+function RouteFallback() {
+  return (
+    <div
+      className="d-flex flex-column align-items-center justify-content-center py-5 mt-5"
+      style={{ minHeight: "55vh" }}
+      role="status"
+      aria-live="polite"
+    >
+      <Spinner animation="border" variant="primary" className="mb-2" />
+      <span className="small text-muted">Loading page…</span>
+    </div>
+  );
+}
 
 function AppRoutes() {
   const location = useLocation();
 
   return (
     <div className="s_c">
-      <Routes location={location}>
-        <Route path="/" element={<Home />} />
-        <Route path="/products" element={<Products />} />
-        <Route path="/portfolio" element={<Navigate to="/products" replace />} />
-        <Route path="/about" element={<About />} />
-        <Route path="/contact" element={<ContactUs />} />
-        <Route path="/suggestion" element={<Suggestion />} />
-        <Route path="/admin" element={<AdminDashboard />} />
-        <Route path="/chat" element={<ChatPage />} />
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes location={location}>
+          <Route path="/" element={<Home />} />
+          <Route path="/products" element={<Products />} />
+          <Route path="/portfolio" element={<Navigate to="/products" replace />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/contact" element={<ContactUs />} />
+          <Route path="/suggestion" element={<Suggestion />} />
+          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/chat" element={<ChatPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </div>
   );
 }
