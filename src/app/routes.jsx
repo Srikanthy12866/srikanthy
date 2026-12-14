@@ -39,6 +39,7 @@ function AppRoutes() {
           <Route path="/contact" element={<ContactUs />} />
           <Route path="/suggestion" element={<Suggestion />} />
           <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/:section" element={<AdminDashboard />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

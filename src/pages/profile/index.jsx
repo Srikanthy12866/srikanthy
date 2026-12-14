@@ -69,7 +69,7 @@ export const ProfilePage = () => {
               Your read-only account profile is available once you sign in to the application.
             </p>
             <div className="d-flex justify-content-center gap-2 flex-wrap">
-              <Link to="/contact?tab=registry" className="btn btn-primary btn-sm px-4">
+              <Link to="/contact?tab=registry&signin=1" className="btn btn-primary btn-sm px-4">
                 Sign In
               </Link>
               <Link to="/" className="btn btn-outline-secondary btn-sm px-4">

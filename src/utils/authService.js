@@ -245,7 +245,10 @@ export const authService = {
     writeState({ token: "", refreshToken: "", user: null });
   },
 
-  async login(email, password) {
+  async login(email, password, website = "", botMeta = {}) {
+    if (typeof website === "string" && website.trim() !== "") {
+      throw new Error("Automated request rejected.");
+    }
     const emailCheck = validateEmail(email, "Email address");
     if (!emailCheck.valid) {
       throw new Error(emailCheck.error);
@@ -255,10 +258,14 @@ export const authService = {
       throw new Error(passCheck.error);
     }
 
+    const payload = { email: emailCheck.value, password, website: "" };
+    if (botMeta?.formLoadedAt) payload.formLoadedAt = botMeta.formLoadedAt;
+    if (botMeta?.turnstileToken) payload.turnstileToken = botMeta.turnstileToken;
+
     const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ email: emailCheck.value, password }),
+      body: JSON.stringify(payload),
     });
 
     const data = await parseJsonSafely(res);
@@ -335,7 +342,7 @@ export const authService = {
     return this.getSession();
   },
 
-  async requestLoginOtp(email, password, website = "") {
+  async requestLoginOtp(email, password, website = "", botMeta = {}) {
     if (typeof website === "string" && website.trim() !== "") {
       throw new Error("Automated request rejected.");
     }
@@ -344,10 +351,14 @@ export const authService = {
     const passCheck = validatePassword(password, { isRegister: false });
     if (!passCheck.valid) throw new Error(passCheck.error);
 
+    const payload = { email: emailCheck.value, password, website: "" };
+    if (botMeta?.formLoadedAt) payload.formLoadedAt = botMeta.formLoadedAt;
+    if (botMeta?.turnstileToken) payload.turnstileToken = botMeta.turnstileToken;
+
     const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/otp/login/request`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ email: emailCheck.value, password, website: "" }),
+      body: JSON.stringify(payload),
     });
     const data = await parseJsonSafely(res);
     if (!res.ok) {
@@ -417,7 +428,7 @@ export const authService = {
     return this.getSession();
   },
 
-  async requestRegisterOtp(name, email, password, website = "") {
+  async requestRegisterOtp(name, email, password, website = "", botMeta = {}) {
     if (typeof website === "string" && website.trim() !== "") {
       throw new Error("Automated request rejected.");
     }
@@ -428,10 +439,14 @@ export const authService = {
     const passCheck = validatePassword(password, { isRegister: true });
     if (!passCheck.valid) throw new Error(passCheck.error);
 
+    const payload = { name: nameCheck.value, email: emailCheck.value, password, website: "" };
+    if (botMeta?.formLoadedAt) payload.formLoadedAt = botMeta.formLoadedAt;
+    if (botMeta?.turnstileToken) payload.turnstileToken = botMeta.turnstileToken;
+
     const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/otp/register/request`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ name: nameCheck.value, email: emailCheck.value, password, website: "" }),
+      body: JSON.stringify(payload),
     });
     const data = await parseJsonSafely(res);
     if (!res.ok) {
@@ -478,6 +493,70 @@ export const authService = {
     };
     writeState({ token, refreshToken, user });
     return this.getSession();
+  },
+
+  async requestPasswordReset(email, website = "", botMeta = {}) {
+    if (typeof website === "string" && website.trim() !== "") {
+      throw new Error("Automated request rejected.");
+    }
+    const emailCheck = validateEmail(email, "Email address");
+    if (!emailCheck.valid) throw new Error(emailCheck.error);
+
+    const payload = { email: emailCheck.value, website: "" };
+    if (botMeta?.formLoadedAt) payload.formLoadedAt = botMeta.formLoadedAt;
+    if (botMeta?.turnstileToken) payload.turnstileToken = botMeta.turnstileToken;
+
+    const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/password-reset/request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      throw new Error(extractApiErrorMessage(data, "Unable to send password reset code.", res.status));
+    }
+    return {
+      email: data.email || emailCheck.value,
+      expiresInSeconds: Number(data.expiresInSeconds || 600),
+      resendAfterSeconds: Number(data.resendAfterSeconds || 60),
+      message: data.message || `If an account exists for ${emailCheck.value}, a 6-digit password reset code has been sent.`,
+    };
+  },
+
+  async confirmPasswordReset(email, otp, newPassword, website = "", botMeta = {}) {
+    if (typeof website === "string" && website.trim() !== "") {
+      throw new Error("Automated request rejected.");
+    }
+    const emailCheck = validateEmail(email, "Email address");
+    if (!emailCheck.valid) throw new Error(emailCheck.error);
+    const otpCheck = validateOtpCode(otp);
+    if (!otpCheck.valid) throw new Error(otpCheck.error);
+    const passCheck = validatePassword(newPassword, { isRegister: true });
+    if (!passCheck.valid) throw new Error(passCheck.error);
+
+    const payload = {
+      email: emailCheck.value,
+      otp: otpCheck.value,
+      newPassword,
+      website: "",
+    };
+    if (botMeta?.formLoadedAt) payload.formLoadedAt = botMeta.formLoadedAt;
+    if (botMeta?.turnstileToken) payload.turnstileToken = botMeta.turnstileToken;
+
+    const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/password-reset/confirm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      throw new Error(extractApiErrorMessage(data, "Unable to reset password. Please check your code and try again.", res.status));
+    }
+    return {
+      resetCompleted: Boolean(data.resetCompleted ?? true),
+      email: data.email || emailCheck.value,
+      message: data.message || "Your password has been reset successfully. Please sign in with your new password.",
+    };
   },
 
   async refreshSession() {
@@ -651,6 +730,28 @@ export const authService = {
     return data;
   },
 
+  async resetUserPasswordByAdmin(userId) {
+    if (
+      userId === null ||
+      userId === undefined ||
+      typeof userId === "object" ||
+      typeof userId === "boolean" ||
+      String(userId).trim() === ""
+    ) {
+      throw new Error("A valid user ID is required.");
+    }
+    const safeUserId = encodeURIComponent(String(userId).trim());
+    const res = await this.authorizedFetch(`${AUTH_BASE_URL}/api/auth/admin/users/${safeUserId}/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      throw new Error(extractApiErrorMessage(data, "Failed to reset user password.", res.status));
+    }
+    return data;
+  },
+
   async logout() {
     const { token } = readState();
     this.clearSession();
@@ -778,8 +879,8 @@ export const authService = {
     return decodeJwtPayload(readState().token);
   },
 
-  async loginAsAdmin(email, password) {
-    const session = await this.login(email, password);
+  async loginAsAdmin(email, password, website = "", botMeta = {}) {
+    const session = await this.login(email, password, website, botMeta);
     if (!session.hasAdminAccess) {
       await this.logout();
       throw new Error("Access denied: This account does not have Administrator privileges.");

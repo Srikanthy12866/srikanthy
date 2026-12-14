@@ -46,32 +46,9 @@
     --danger-text: #b91c1c;
 }
 
-[data-theme="cream"] {
-    --bg-color: #f7f4ed;
-    --primary-color: #ede7dc;
-    --secondary-color: #26221d;
-    --card-bg: rgba(255, 253, 249, 0.94);
-    --card-border: rgba(92, 75, 56, 0.18);
-    --border-color: rgba(92, 75, 56, 0.24);
-    --input-bg: #fffdf9;
-    --text-color: #26221d;
-    --text-color-2: #4a4238;
-    --text-color-3: #a8442c;
-    --accent-color: #c2593f;
-    --accent-contrast: #ffffff;
-    --accent-glow: rgba(194, 89, 63, 0.22);
-    --dock-bg: rgba(247, 244, 237, 0.92);
-    --dock-border: rgba(92, 75, 56, 0.2);
-    --overlay-color: rgba(247, 244, 237, 0.9);
-    --badge-bg: rgba(194, 89, 63, 0.12);
-    --badge-color: #a8442c;
-    --success-text: #166534;
-    --warning-text: #9a3412;
-    --danger-text: #b91c1c;
-}
-
 html {
     scroll-behavior: smooth;
+    scrollbar-gutter: stable;
 }
 
 html,
@@ -266,9 +243,9 @@ code {
     --radius-full: 9999px;
 }
 
-/* Universal Button Rounding */
+/* Universal Button Rounding (exclude utility/grid/icon-rail buttons) */
 .btn,
-button:not(.menu__button),
+button:not(.menu__button):not(.users-toolbar-btn):not(.users-page-btn):not(.user-sidenav__toggle):not(.user-sidenav__action-btn):not(.password-toggle-btn),
 .custom-btn,
 .action-btn,
 .modal-action-btn,

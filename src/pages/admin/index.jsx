@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { Container, Row, Col, Alert, Button, Badge, Spinner, Modal } from "react-bootstrap";
 import {
@@ -24,6 +24,18 @@ import {
   FiCheck,
   FiTrash2,
   FiFileText,
+  FiSearch,
+  FiFilter,
+  FiSliders,
+  FiDownload,
+  FiEye,
+  FiEyeOff,
+  FiArrowUp,
+  FiArrowDown,
+  FiChevronsLeft,
+  FiChevronLeft,
+  FiChevronRight,
+  FiChevronsRight,
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
 import { authService, formatLastSeen, ADMIN_ASSET_CATALOG, CLIENT_ASSET_CATALOG } from "../../utils/authService";
@@ -34,6 +46,8 @@ import {
   validateSingleLineField,
 } from "../../utils/validation";
 import { safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
+import { TurnstileWidget } from "../../components/TurnstileWidget";
+import { PasswordField } from "../../components/PasswordField";
 import { EncryptedChatPanel } from "../chat";
 import "./style.css";
 
@@ -46,16 +60,50 @@ const formatTimestamp = (val) => {
   }
 };
 
-export const AdminDashboard = () => {
-  const [session, setSession] = useState(() => authService.getSession());
-  const [activeTab, setActiveTab] = useState("overview"); // overview | tickets | users | contacts | access
+const ADMIN_SECTION_META = {
+  overview: { title: "Overview & Analytics", subtitle: "Real-time ecosystem metrics, trends, and service status." },
+  tickets: { title: "All Tickets & Highlights", subtitle: "Review, update statuses, and highlight top issues across applications." },
+  users: { title: "User Management", subtitle: "Search, filter, export, and manage registered user roles and accounts." },
+  contacts: { title: "Contact Inquiries", subtitle: "Review, accept, or reject incoming messages and collaboration inquiries." },
+  chat: { title: "Direct Chat", subtitle: "Communicate directly with users." },
+  grievances: { title: "Grievances", subtitle: "Review filed grievances and dispatch official email resolutions." },
+};
 
-  // Admin Login Form (with anti-bot honeypot)
+export const AdminDashboard = () => {
+  const { section } = useParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [session, setSession] = useState(() => authService.getSession());
+  const allowedTabs = ["overview", "tickets", "users", "contacts", "chat", "grievances"];
+  const routeSection = section || searchParams.get("tab") || "overview";
+  const activeTab = allowedTabs.includes(routeSection) ? routeSection : "overview";
+
+  const setActiveTab = useCallback((nextTab) => {
+    navigate(nextTab === "overview" ? "/admin" : `/admin/${nextTab}`);
+  }, [navigate]);
+
+  // Admin Login & Password Reset State (with anti-bot honeypot, timing, Turnstile)
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [loginConfirmPassword, setLoginConfirmPassword] = useState("");
   const [loginHoneypot, setLoginHoneypot] = useState("");
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [loginError, setLoginError] = useState("");
+  const [loginSuccess, setLoginSuccess] = useState("");
+  const [adminResetMode, setAdminResetMode] = useState(false);
+  const [adminResetOtpStep, setAdminResetOtpStep] = useState(false);
+  const [adminResetOtp, setAdminResetOtp] = useState("");
+  const [adminResetInfo, setAdminResetInfo] = useState("");
+  const [adminResetCooldown, setAdminResetCooldown] = useState(0);
+  const [adminFormLoadedAt, setAdminFormLoadedAt] = useState(() => Date.now());
+  const [adminTurnstileToken, setAdminTurnstileToken] = useState("");
+  const [adminTurnstileResetKey, setAdminTurnstileResetKey] = useState(0);
+
+  useEffect(() => {
+    if (adminResetCooldown <= 0) return undefined;
+    const t = setTimeout(() => setAdminResetCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [adminResetCooldown]);
 
   // Dashboard Data
   const [dashboard, setDashboard] = useState(null);
@@ -79,12 +127,23 @@ export const AdminDashboard = () => {
   const [busyTicketId, setBusyTicketId] = useState(null);
   const [busyContactId, setBusyContactId] = useState(null);
   const [busyUserId, setBusyUserId] = useState(null);
+  const [busyUserAction, setBusyUserAction] = useState(null); // "save" | "reset" | "delete" | null
   const [confirmRejectContact, setConfirmRejectContact] = useState(null);
   const [confirmDeleteUser, setConfirmDeleteUser] = useState(null);
   const [deleteUserReason, setDeleteUserReason] = useState("");
   const [deleteUserError, setDeleteUserError] = useState("");
   const [userAccessDrafts, setUserAccessDrafts] = useState({});
   const [expandedUserId, setExpandedUserId] = useState(null);
+  const [userScope, setUserScope] = useState("ALL"); // ALL | ADMIN | USER | ONLINE | OFFLINE
+  const [userSearchQuery, setUserSearchQuery] = useState("");
+  const [showUserFilters, setShowUserFilters] = useState(false);
+  const [userRoleFilter, setUserRoleFilter] = useState("ALL");
+  const [userStatusFilter, setUserStatusFilter] = useState("ALL");
+  const [userTableDensity, setUserTableDensity] = useState("standard"); // compact | standard | comfortable
+  const [userSortField, setUserSortField] = useState("id"); // id | name | email | role
+  const [userSortDir, setUserSortDir] = useState("desc"); // asc | desc
+  const [userPage, setUserPage] = useState(1);
+  const [userRowsPerPage, setUserRowsPerPage] = useState(5);
   const [chatTargetEmail, setChatTargetEmail] = useState("");
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
@@ -94,14 +153,50 @@ export const AdminDashboard = () => {
     return unsub;
   }, []);
 
+  // Auto-dismiss transient notification banners after 5 seconds
+  useEffect(() => {
+    if (!banner.show) return undefined;
+    const timer = setTimeout(() => {
+      setBanner((prev) => ({ ...prev, show: false }));
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [banner.show, banner.message]);
+
   const decodedClaims = useMemo(() => authService.decodeTokenClaims(), [session.token]);
 
-  const loadAllAdminData = useCallback(async () => {
+  const refreshAuthOverviewSilent = useCallback(async () => {
+    const current = authService.getSession();
+    if (!current.isAuthenticated || !current.isAdmin) return;
+    try {
+      const authRes = await authService.authorizedFetch(contactConfig.adminAuthOverviewEndpoint, { method: "GET" });
+      if (authRes.ok) {
+        const overview = await safeParseJson(authRes);
+        setAuthOverview(overview);
+        const drafts = {};
+        (overview.users || []).forEach((u) => {
+          const roles = Array.isArray(u.roles) && u.roles.length > 0 ? u.roles : [u.role || "CLIENT"];
+          const assets = Array.isArray(u.assetAccess)
+            ? u.assetAccess
+            : Array.isArray(u.permissions)
+            ? u.permissions
+            : [];
+          drafts[u.id] = { roles, assetAccess: assets };
+        });
+        setUserAccessDrafts(drafts);
+      }
+    } catch {
+      // Non-blocking silent refresh
+    }
+  }, []);
+
+  const loadAllAdminData = useCallback(async (silent = false) => {
     const current = authService.getSession();
     if (!current.isAuthenticated || !current.isAdmin) return;
 
-    setLoading(true);
-    setBanner({ show: false, variant: "info", message: "" });
+    if (!silent) {
+      setLoading(true);
+      setBanner({ show: false, variant: "info", message: "" });
+    }
     try {
       const [dashRes, ticketsRes, contactsRes, authRes, grievancesRes] = await Promise.all([
         authService.authorizedFetch(contactConfig.adminDashboardEndpoint, { method: "GET" }),
@@ -180,6 +275,7 @@ export const AdminDashboard = () => {
   const handleAdminLogin = async (e) => {
     e.preventDefault();
     setLoginError("");
+    setLoginSuccess("");
     if (loginHoneypot.trim() !== "") {
       setLoginError("Automated request rejected.");
       return;
@@ -189,6 +285,68 @@ export const AdminDashboard = () => {
       setLoginError(emailCheck.error);
       return;
     }
+    const botMeta = {
+      formLoadedAt: adminFormLoadedAt,
+      turnstileToken: adminTurnstileToken,
+    };
+
+    if (adminResetMode) {
+      if (adminResetOtpStep) {
+        if (!/^\d{6}$/.test(adminResetOtp.trim())) {
+          setLoginError("Reset code must be a 6-digit number.");
+          return;
+        }
+        const newPassCheck = validatePassword(loginPassword, {
+          isRegister: true,
+          confirmPassword: loginConfirmPassword,
+        });
+        if (!newPassCheck.valid) {
+          setLoginError(newPassCheck.error);
+          return;
+        }
+        setLoginSubmitting(true);
+        try {
+          const res = await authService.confirmPasswordReset(
+            emailCheck.value,
+            adminResetOtp.trim(),
+            loginPassword,
+            loginHoneypot,
+            botMeta
+          );
+          setAdminResetMode(false);
+          setAdminResetOtpStep(false);
+          setAdminResetOtp("");
+          setAdminResetInfo("");
+          setLoginPassword("");
+          setLoginConfirmPassword("");
+          setLoginSuccess(res.message);
+          setAdminTurnstileResetKey((k) => k + 1);
+        } catch (err) {
+          setLoginError(err.message || "Unable to reset password.");
+        } finally {
+          setLoginSubmitting(false);
+        }
+        return;
+      }
+
+      setLoginSubmitting(true);
+      try {
+        const res = await authService.requestPasswordReset(emailCheck.value, loginHoneypot, botMeta);
+        setAdminResetOtpStep(true);
+        setAdminResetOtp("");
+        setLoginPassword("");
+        setLoginConfirmPassword("");
+        setAdminResetInfo(res.message);
+        setAdminResetCooldown(res.resendAfterSeconds || 60);
+        setAdminTurnstileResetKey((k) => k + 1);
+      } catch (err) {
+        setLoginError(err.message || "Unable to send password reset code.");
+      } finally {
+        setLoginSubmitting(false);
+      }
+      return;
+    }
+
     const passCheck = validatePassword(loginPassword);
     if (!passCheck.valid) {
       setLoginError(passCheck.error);
@@ -197,7 +355,7 @@ export const AdminDashboard = () => {
 
     setLoginSubmitting(true);
     try {
-      await authService.loginAsAdmin(emailCheck.value, loginPassword);
+      await authService.loginAsAdmin(emailCheck.value, loginPassword, loginHoneypot, botMeta);
       setLoginPassword("");
       setBanner({
         show: true,
@@ -206,6 +364,7 @@ export const AdminDashboard = () => {
       });
     } catch (err) {
       setLoginError(err.message || "Administrator authentication failed.");
+      setAdminTurnstileResetKey((k) => k + 1);
     } finally {
       setLoginSubmitting(false);
     }
@@ -489,19 +648,55 @@ export const AdminDashboard = () => {
     const draft = userAccessDrafts[user.id];
     if (!draft) return;
     setBusyUserId(user.id);
+    setBusyUserAction("save");
     try {
       const updated = await authService.updateUserAccess(user.id, draft.roles, draft.assetAccess);
       const cleanRoles = (updated.roles || []).map((r) => (r === "ADMIN" ? "Admin" : "User")).join(", ") || "User";
+      setAuthOverview((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          users: (prev.users || []).map((item) =>
+            item.id === user.id ? { ...item, ...updated } : item
+          ),
+        };
+      });
       setBanner({
         show: true,
         variant: "success",
         message: `Updated access for ${updated.email}: Role [${cleanRoles}].`,
       });
-      await loadAllAdminData();
+      refreshAuthOverviewSilent();
     } catch (err) {
       setBanner({ show: true, variant: "danger", message: err.message });
     } finally {
       setBusyUserId(null);
+      setBusyUserAction(null);
+    }
+  };
+
+  const handleResetUserPasswordByAdmin = async (user) => {
+    if (!user?.id) return;
+    setBusyUserId(user.id);
+    setBusyUserAction("reset");
+    try {
+      const res = await authService.resetUserPasswordByAdmin(user.id);
+      setBanner({
+        show: true,
+        variant: "success",
+        message:
+          res.message ||
+          `Password reset for ${user.email}. A temporary password has been emailed to the user.`,
+      });
+    } catch (err) {
+      setBanner({
+        show: true,
+        variant: "danger",
+        message: err.message || "Failed to reset user password.",
+      });
+    } finally {
+      setBusyUserId(null);
+      setBusyUserAction(null);
     }
   };
 
@@ -528,10 +723,28 @@ export const AdminDashboard = () => {
     }
 
     setBusyUserId(user.id);
+    setBusyUserAction("delete");
     try {
       const res = await authService.deleteUserByAdmin(user.id, reasonCheck.value);
       setConfirmDeleteUser(null);
       setDeleteUserReason("");
+      if (expandedUserId === user.id) {
+        setExpandedUserId(null);
+      }
+      setAuthOverview((prev) => {
+        if (!prev) return prev;
+        const nextUsers = (prev.users || []).filter((item) => item.id !== user.id);
+        return {
+          ...prev,
+          totalUsers: Math.max(0, (prev.totalUsers ?? nextUsers.length + 1) - 1),
+          users: nextUsers,
+        };
+      });
+      setUserAccessDrafts((prev) => {
+        const copy = { ...prev };
+        delete copy[user.id];
+        return copy;
+      });
       setBanner({
         show: true,
         variant: "info",
@@ -539,11 +752,12 @@ export const AdminDashboard = () => {
           res.message ||
           `Deleted user ${user.email}, purged all associated website data, and archived account record.`,
       });
-      await loadAllAdminData();
+      refreshAuthOverviewSilent();
     } catch (err) {
       setDeleteUserError(err.message || "Failed to delete user.");
     } finally {
       setBusyUserId(null);
+      setBusyUserAction(null);
     }
   };
 
@@ -560,6 +774,103 @@ export const AdminDashboard = () => {
       return true;
     });
   }, [tickets, filterSource, filterStatus, filterHighlightedOnly, searchQuery]);
+
+  const filteredUsers = useMemo(() => {
+    const rawList = Array.isArray(authOverview?.users) ? authOverview.users : [];
+    const q = userSearchQuery.trim().toLowerCase();
+
+    const matches = rawList.filter((u) => {
+      const roles = Array.isArray(u.roles) ? u.roles : [u.role || "CLIENT"];
+      const isUserAdmin = roles.includes("ADMIN") || String(u.role || "").toUpperCase() === "ADMIN";
+      const isOnline = Boolean(u.online);
+
+      if (userScope === "ADMIN" && !isUserAdmin) return false;
+      if (userScope === "USER" && isUserAdmin) return false;
+      if (userScope === "ONLINE" && !isOnline) return false;
+      if (userScope === "OFFLINE" && isOnline) return false;
+
+      if (userRoleFilter === "ADMIN" && !isUserAdmin) return false;
+      if (userRoleFilter === "USER" && isUserAdmin) return false;
+      if (userStatusFilter === "ONLINE" && !isOnline) return false;
+      if (userStatusFilter === "OFFLINE" && isOnline) return false;
+
+      if (q) {
+        const hay = `${u.id ?? ""} #${u.id ?? ""} ${u.name || ""} ${u.email || ""} ${isUserAdmin ? "admin" : "user"}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const sorted = [...matches].sort((a, b) => {
+      let cmp = 0;
+      if (userSortField === "id") {
+        cmp = Number(a.id || 0) - Number(b.id || 0);
+      } else if (userSortField === "name") {
+        cmp = String(a.name || "").localeCompare(String(b.name || ""));
+      } else if (userSortField === "email") {
+        cmp = String(a.email || "").localeCompare(String(b.email || ""));
+      } else if (userSortField === "role") {
+        const ra = (Array.isArray(a.roles) && a.roles.includes("ADMIN")) || String(a.role || "").toUpperCase() === "ADMIN" ? "Admin" : "User";
+        const rb = (Array.isArray(b.roles) && b.roles.includes("ADMIN")) || String(b.role || "").toUpperCase() === "ADMIN" ? "Admin" : "User";
+        cmp = ra.localeCompare(rb);
+      }
+      return userSortDir === "asc" ? cmp : -cmp;
+    });
+
+    return sorted;
+  }, [authOverview, userScope, userSearchQuery, userRoleFilter, userStatusFilter, userSortField, userSortDir]);
+
+  const totalUserPages = Math.max(1, Math.ceil(filteredUsers.length / userRowsPerPage));
+  const safeUserPage = Math.min(userPage, totalUserPages);
+  const paginatedUsers = useMemo(() => {
+    const start = (safeUserPage - 1) * userRowsPerPage;
+    return filteredUsers.slice(start, start + userRowsPerPage);
+  }, [filteredUsers, safeUserPage, userRowsPerPage]);
+
+  const toggleUserSort = (field) => {
+    if (userSortField === field) {
+      setUserSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setUserSortField(field);
+      setUserSortDir("asc");
+    }
+    setUserPage(1);
+  };
+
+  const cycleUserTableDensity = () => {
+    setUserTableDensity((prev) => (prev === "standard" ? "compact" : prev === "compact" ? "comfortable" : "standard"));
+  };
+
+  const exportFilteredUsersCsv = () => {
+    const escapeCsv = (val) => {
+      const str = String(val ?? "");
+      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const header = ["User ID", "Name", "Email", "Role", "Last Active", "Status"].join(",");
+    const rows = filteredUsers.map((u) => {
+      const roles = Array.isArray(u.roles) ? u.roles : [u.role || "CLIENT"];
+      const roleLabel = roles.includes("ADMIN") || String(u.role || "").toUpperCase() === "ADMIN" ? "Admin" : "User";
+      return [
+        escapeCsv(`#${u.id ?? ""}`),
+        escapeCsv(u.name || ""),
+        escapeCsv(u.email || ""),
+        escapeCsv(roleLabel),
+        escapeCsv(formatLastSeen(u.lastActiveAt, u.online)),
+        escapeCsv(u.online ? "ONLINE" : "ACTIVE"),
+      ].join(",");
+    });
+    const csv = [header, ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `users-list-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const maxDailyCount = useMemo(() => {
     const days = dashboard?.breakdowns?.last7Days || [];
@@ -579,18 +890,51 @@ export const AdminDashboard = () => {
 
           <Row className="justify-content-center">
             <Col md={7} lg={5}>
+              <div className="mb-3">
+                <Link to="/" className="small text-decoration-none text-muted">
+                  ← Back to Portfolio Overview
+                </Link>
+              </div>
               <div className="admin-login-card p-4 p-md-5 rounded-4">
                 <div className="admin-login-badge mb-3">
                   <FiShield size={16} /> ADMINISTRATOR ACCESS PORTAL
                 </div>
-                <h2 className="fw-bold mb-2">Login as Administrator</h2>
+                <h2 className="fw-bold mb-2">
+                  {adminResetMode ? "Reset Administrator Password" : "Login as Administrator"}
+                </h2>
                 <p className="text-muted small mb-4">
-                  Sign in with an authorized Administrator account to access ecosystem analytics, application dashboards, user directory, access details, and Top Issue ticket highlighting.
+                  {adminResetMode
+                    ? adminResetOtpStep
+                      ? "Enter the 6-digit code sent to your administrator email and choose a brand-new password."
+                      : "Enter your registered administrator email to receive a 6-digit password reset code."
+                    : "Sign in with an authorized Administrator account to manage tickets, users, inquiries, and grievances."}
                 </p>
 
                 {session.isAuthenticated && !session.isAdmin && (
                   <Alert variant="warning" className="small">
-                    Currently signed in as standard user <strong>{session.user?.email}</strong> (User). Please sign in with an Administrator account below.
+                    <div className="mb-2">
+                      Currently signed in as standard user <strong>{session.user?.email}</strong> (User).
+                    </div>
+                    <div className="d-flex flex-wrap gap-2">
+                      <Link to="/contact?tab=registry" className="btn btn-sm btn-outline-dark py-0 px-2">
+                        Return to My Workspace
+                      </Link>
+                      <Button size="sm" variant="outline-danger" className="py-0 px-2" onClick={handleLogout}>
+                        Sign Out
+                      </Button>
+                    </div>
+                  </Alert>
+                )}
+
+                {loginSuccess && (
+                  <Alert variant="success" className="small">
+                    {loginSuccess}
+                  </Alert>
+                )}
+
+                {adminResetMode && adminResetOtpStep && adminResetInfo && (
+                  <Alert variant="info" className="small">
+                    {adminResetInfo}
                   </Alert>
                 )}
 
@@ -624,26 +968,153 @@ export const AdminDashboard = () => {
                       maxLength={254}
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
+                      disabled={loginSubmitting || (adminResetMode && adminResetOtpStep)}
                       required
                     />
                   </div>
 
-                  <div>
-                    <label htmlFor="admin-password" className="form-label small fw-semibold">
-                      Password
-                    </label>
-                    <input
-                      id="admin-password"
-                      type="password"
-                      className="form-control"
-                      placeholder="Enter administrator password"
-                      autoComplete="current-password"
-                      maxLength={128}
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      required
-                    />
-                  </div>
+                  {adminResetMode && adminResetOtpStep ? (
+                    <>
+                      <div>
+                        <label htmlFor="admin-reset-otp" className="form-label small fw-semibold">
+                          6-Digit Reset Code
+                        </label>
+                        <input
+                          id="admin-reset-otp"
+                          type="text"
+                          inputMode="numeric"
+                          pattern="\d{6}"
+                          maxLength={6}
+                          autoComplete="one-time-code"
+                          className="form-control text-center fw-bold fs-5"
+                          style={{ letterSpacing: "0.35em" }}
+                          placeholder="000000"
+                          value={adminResetOtp}
+                          onChange={(e) => setAdminResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                          disabled={loginSubmitting}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="admin-new-password" className="form-label small fw-semibold">
+                          New Password
+                        </label>
+                        <PasswordField
+                          id="admin-new-password"
+                          placeholder="8+ chars (upper, lower, number, symbol)"
+                          autoComplete="new-password"
+                          minLength={8}
+                          maxLength={72}
+                          value={loginPassword}
+                          onChange={(e) => setLoginPassword(e.target.value)}
+                          disabled={loginSubmitting}
+                        />
+                        <div className="form-text small">Must be 8–72 chars with uppercase, lowercase, number, and symbol. Cannot reuse previous passwords.</div>
+                      </div>
+                      <div>
+                        <label htmlFor="admin-confirm-password" className="form-label small fw-semibold">
+                          Confirm New Password
+                        </label>
+                        <PasswordField
+                          id="admin-confirm-password"
+                          placeholder="Re-enter new password"
+                          autoComplete="new-password"
+                          minLength={8}
+                          maxLength={72}
+                          value={loginConfirmPassword}
+                          onChange={(e) => setLoginConfirmPassword(e.target.value)}
+                          disabled={loginSubmitting}
+                        />
+                      </div>
+                      <div className="d-flex justify-content-between align-items-center small">
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm p-0 text-decoration-none"
+                          disabled={loginSubmitting}
+                          onClick={() => {
+                            setAdminResetOtpStep(false);
+                            setLoginError("");
+                          }}
+                        >
+                          ← Change email
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm p-0 text-decoration-none"
+                          disabled={loginSubmitting || adminResetCooldown > 0}
+                          onClick={async () => {
+                            setLoginError("");
+                            setLoginSubmitting(true);
+                            try {
+                              const res = await authService.requestPasswordReset(loginEmail, loginHoneypot, {
+                                formLoadedAt: adminFormLoadedAt,
+                                turnstileToken: adminTurnstileToken,
+                              });
+                              setAdminResetInfo(res.message);
+                              setAdminResetCooldown(res.resendAfterSeconds || 60);
+                            } catch (err) {
+                              setLoginError(err.message || "Unable to resend reset code.");
+                            } finally {
+                              setLoginSubmitting(false);
+                            }
+                          }}
+                        >
+                          {adminResetCooldown > 0 ? `Resend in ${adminResetCooldown}s` : "Resend Code"}
+                        </button>
+                      </div>
+                    </>
+                  ) : !adminResetMode ? (
+                    <div>
+                      <div className="d-flex justify-content-between align-items-center mb-1">
+                        <label htmlFor="admin-password" className="form-label small fw-semibold mb-0">
+                          Password
+                        </label>
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm p-0 text-decoration-none"
+                          disabled={loginSubmitting}
+                          onClick={() => {
+                            setAdminResetMode(true);
+                            setAdminResetOtpStep(false);
+                            setLoginError("");
+                            setLoginSuccess("");
+                            setAdminFormLoadedAt(Date.now());
+                          }}
+                        >
+                          Forgot Password?
+                        </button>
+                      </div>
+                      <PasswordField
+                        id="admin-password"
+                        placeholder="Enter administrator password"
+                        autoComplete="current-password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        disabled={loginSubmitting}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-link btn-sm p-0 text-decoration-none"
+                        disabled={loginSubmitting}
+                        onClick={() => {
+                          setAdminResetMode(false);
+                          setAdminResetOtpStep(false);
+                          setLoginError("");
+                          setAdminFormLoadedAt(Date.now());
+                        }}
+                      >
+                        ← Back to Administrator Sign In
+                      </button>
+                    </div>
+                  )}
+
+                  <TurnstileWidget
+                    onVerify={setAdminTurnstileToken}
+                    resetKey={adminTurnstileResetKey}
+                  />
 
                   <Button type="submit" variant="primary" className="w-100 py-2 fw-semibold" disabled={loginSubmitting}>
                     {loginSubmitting ? (
@@ -651,7 +1122,17 @@ export const AdminDashboard = () => {
                     ) : (
                       <FiLock className="me-2" />
                     )}
-                    {loginSubmitting ? "Verifying Administrator Credentials…" : "Login as Admin"}
+                    {loginSubmitting
+                      ? adminResetMode
+                        ? adminResetOtpStep
+                          ? "Resetting Password…"
+                          : "Sending Reset Code…"
+                        : "Verifying Administrator Credentials…"
+                      : adminResetMode
+                      ? adminResetOtpStep
+                        ? "Reset Password"
+                        : "Send Reset Code"
+                      : "Login as Admin"}
                   </Button>
                 </form>
 
@@ -676,24 +1157,20 @@ export const AdminDashboard = () => {
   const accessDetails = dashboard?.accessDetails || {};
   const applications = dashboard?.applications || [];
 
+  const sectionMeta = ADMIN_SECTION_META[activeTab] || ADMIN_SECTION_META.overview;
+
   return (
     <HelmetProvider>
-      <Container fluid className="admin-portal-container px-3 px-md-5 py-5 mt-4">
+      <Container fluid className="admin-portal-container px-3 px-md-5 py-4 mt-2">
         <Helmet>
-          <title>{`Admin Command Center | ${meta.title}`}</title>
+          <title>{`${sectionMeta.title} | ${meta.title}`}</title>
         </Helmet>
 
-        {/* Top Header */}
+        {/* Focused Page Header for the Active Segregated Menu */}
         <div className="admin-topbar d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
           <div>
-            <div className="admin-login-badge mb-2">
-              <FiShield size={14} /> ADMINISTRATOR COMMAND CENTER
-            </div>
-            <h1 className="h2 fw-bold mb-1">Ecosystem Dashboard &amp; Analytics</h1>
-            <p className="text-muted small mb-0">
-              Signed in as <strong>{session.user?.name}</strong> ({session.user?.email}) · Role:{" "}
-              <Badge bg="success">Admin</Badge>
-            </p>
+            <h1 className="h3 fw-bold mb-1">{sectionMeta.title}</h1>
+            <p className="text-muted small mb-0">{sectionMeta.subtitle}</p>
           </div>
           <div className="d-flex align-items-center gap-2 flex-wrap">
             <Button variant="outline-primary" size="sm" onClick={loadAllAdminData} disabled={loading}>
@@ -702,10 +1179,7 @@ export const AdminDashboard = () => {
               ) : (
                 <FiRefreshCw className="me-1" />
               )}
-              {loading ? "Syncing…" : "Refresh All"}
-            </Button>
-            <Button variant="outline-danger" size="sm" onClick={handleLogout}>
-              <FiLogOut className="me-1" /> Sign Out
+              {loading ? "Syncing…" : "Refresh"}
             </Button>
           </div>
         </div>
@@ -719,86 +1193,6 @@ export const AdminDashboard = () => {
           >
             {banner.message}
           </Alert>
-        )}
-
-        {/* Section Tabs (Admin Menus gated by per-API assetAccess) */}
-        <div className="admin-tabs-bar mb-3">
-          {session.hasAssetAccess("asset:admin:dashboard") && (
-            <button
-              type="button"
-              className={`admin-tab-btn ${activeTab === "overview" ? "active" : ""}`}
-              onClick={() => setActiveTab("overview")}
-            >
-              <FiBarChart2 /> Overview &amp; Analytics
-            </button>
-          )}
-          {session.hasAssetAccess("asset:tickets:admin") && (
-            <button
-              type="button"
-              className={`admin-tab-btn ${activeTab === "tickets" ? "active" : ""}`}
-              onClick={() => setActiveTab("tickets")}
-            >
-              <FiLayers /> All Tickets &amp; Highlights
-              <span className="admin-tab-count">{tickets.length}</span>
-            </button>
-          )}
-          {session.hasAssetAccess("asset:admin:users") && (
-            <button
-              type="button"
-              className={`admin-tab-btn ${activeTab === "access" ? "active" : ""}`}
-              onClick={() => setActiveTab("access")}
-            >
-              <FiKey /> Access Details &amp; Users
-              <span className="admin-tab-count">{authOverview?.totalUsers ?? "—"}</span>
-            </button>
-          )}
-          {session.hasAssetAccess("asset:contacts:admin") && (
-            <button
-              type="button"
-              className={`admin-tab-btn ${activeTab === "contacts" ? "active" : ""}`}
-              onClick={() => setActiveTab("contacts")}
-            >
-              <FiMail /> Contact Inquiries
-              <span className="admin-tab-count">{contacts.length}</span>
-            </button>
-          )}
-          {session.hasAssetAccess("asset:chat:admin") && (
-            <button
-              type="button"
-              className={`admin-tab-btn ${activeTab === "chat" ? "active" : ""}`}
-              onClick={() => setActiveTab("chat")}
-            >
-              <FiMessageCircle /> Direct Chat
-            </button>
-          )}
-          <button
-            type="button"
-            className={`admin-tab-btn ${activeTab === "grievances" ? "active" : ""}`}
-            onClick={() => setActiveTab("grievances")}
-          >
-            <FiFileText /> Grievances
-            <span className="admin-tab-count">{grievances.length}</span>
-          </button>
-        </div>
-
-        {/* Client Quick Menus (Visible whenever Admin ALSO holds Client permissions) */}
-        {session.hasClientAccess && (
-          <div className="d-flex align-items-center flex-wrap gap-2 mb-4 p-2 px-3 rounded-3 border border-info-subtle bg-info bg-opacity-10">
-            <span className="small fw-semibold text-info me-1">Client Menus (Dual Access Active):</span>
-            {session.hasAssetAccess("asset:tickets:client") && (
-              <Link to="/contact?tab=registry" className="btn btn-sm btn-outline-info py-0 px-2">
-                My Tickets &amp; Status
-              </Link>
-            )}
-            {session.hasAssetAccess("asset:chat:client") && (
-              <Link to="/chat" className="btn btn-sm btn-outline-info py-0 px-2">
-                Client Direct Chat
-              </Link>
-            )}
-            <Link to="/products" className="btn btn-sm btn-outline-info py-0 px-2">
-              Products &amp; Issues
-            </Link>
-          </div>
         )}
 
         {/* ============================================================
@@ -1181,175 +1575,452 @@ export const AdminDashboard = () => {
         )}
 
         {/* ============================================================
-            TAB 3: ACCESS DETAILS & USERS DIRECTORY
+            TAB 3: USER MANAGEMENT (DEDICATED SEPARATE MENU)
         ============================================================ */}
-        {activeTab === "access" && (
+        {activeTab === "users" && (
           <Row className="g-4">
-            <Col lg={5}>
-              <div className="admin-panel h-100">
-                <h5 className="admin-panel-title">
-                  <FiKey /> Administrator Access &amp; Session Details
-                </h5>
-                <div className="admin-kv-list mt-3">
-                  <div className="kv-row">
-                    <span>Signed-In Admin</span>
-                    <strong>{session.user?.email}</strong>
-                  </div>
-                  <div className="kv-row">
-                    <span>User ID</span>
-                    <code>{session.user?.id ?? decodedClaims?.uid ?? "—"}</code>
-                  </div>
-                  <div className="kv-row">
-                    <span>Role</span>
-                    <Badge bg="success">Admin</Badge>
-                  </div>
-                  <div className="kv-row">
-                    <span>Session Started</span>
-                    <span>{decodedClaims?.iat ? formatTimestamp(decodedClaims.iat * 1000) : "—"}</span>
-                  </div>
-                  <div className="kv-row">
-                    <span>Session Expires</span>
-                    <span>{decodedClaims?.exp ? formatTimestamp(decodedClaims.exp * 1000) : "—"}</span>
-                  </div>
-                  <div className="kv-row">
-                    <span>Configured Admins</span>
-                    <code className="text-end">
-                      {(accessDetails.configuredAdminEmails || authOverview?.configuredAdminEmails || []).join(", ") || "—"}
-                    </code>
-                  </div>
-                </div>
-              </div>
-            </Col>
-
-            <Col lg={7}>
-              <div className="admin-panel h-100">
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <h5 className="admin-panel-title mb-0">
-                    <FiUsers /> Registered Users &amp; Role Management ({authOverview?.totalUsers ?? 0})
+            <Col lg={12}>
+              <div className="admin-panel users-grid-panel">
+                <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                  <h5 className="users-grid-heading mb-0">
+                    Users List
                   </h5>
-                  <span className="small text-muted">
-                    Locked accounts: <strong>{authOverview?.lockedAccountsCount ?? 0}</strong>
-                  </span>
+                  <div className="d-flex align-items-center gap-3 small text-muted">
+                    <span>
+                      Total: <strong>{authOverview?.totalUsers ?? 0}</strong>
+                    </span>
+                    <span>
+                      Locked accounts: <strong>{authOverview?.lockedAccountsCount ?? 0}</strong>
+                    </span>
+                  </div>
                 </div>
+
+                {/* User Scope floating-label select */}
+                <div className="users-scope-wrapper mb-3">
+                  <label htmlFor="admin-user-scope" className="users-scope-label">
+                    User Scope
+                  </label>
+                  <select
+                    id="admin-user-scope"
+                    className="users-scope-select"
+                    value={userScope}
+                    onChange={(e) => {
+                      setUserScope(e.target.value);
+                      setUserPage(1);
+                    }}
+                  >
+                    <option value="ALL">ALL USERS</option>
+                    <option value="ADMIN">ADMINISTRATORS</option>
+                    <option value="USER">NORMAL USERS</option>
+                    <option value="ONLINE">ONLINE NOW</option>
+                    <option value="OFFLINE">OFFLINE</option>
+                  </select>
+                </div>
+
+                {/* Search + FILTERS + DENSITY + EXPORT Toolbar */}
+                <div className="users-grid-toolbar mb-3">
+                  <div className="users-search-box">
+                    <FiSearch className="users-search-icon" size={16} />
+                    <input
+                      type="text"
+                      className="users-search-input"
+                      placeholder="Search by User ID, Name, or Email"
+                      value={userSearchQuery}
+                      onChange={(e) => {
+                        setUserSearchQuery(e.target.value);
+                        setUserPage(1);
+                      }}
+                    />
+                    {userSearchQuery && (
+                      <button
+                        type="button"
+                        className="users-search-clear"
+                        onClick={() => {
+                          setUserSearchQuery("");
+                          setUserPage(1);
+                        }}
+                        aria-label="Clear user search"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    className={`users-toolbar-btn ${showUserFilters || userRoleFilter !== "ALL" || userStatusFilter !== "ALL" ? "is-active" : ""}`}
+                    onClick={() => setShowUserFilters((v) => !v)}
+                  >
+                    <FiFilter size={14} />
+                    <span>FILTERS</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="users-toolbar-btn"
+                    onClick={cycleUserTableDensity}
+                    title={`Current density: ${userTableDensity}`}
+                  >
+                    <FiSliders size={14} />
+                    <span>DENSITY ({userTableDensity.toUpperCase()})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="users-toolbar-btn"
+                    onClick={exportFilteredUsersCsv}
+                    disabled={filteredUsers.length === 0}
+                  >
+                    <FiDownload size={14} />
+                    <span>EXPORT</span>
+                  </button>
+                </div>
+
+                {/* Collapsible Filters Bar */}
+                {showUserFilters && (
+                  <div className="users-filter-drawer mb-3">
+                    <div className="d-flex flex-wrap align-items-center gap-3">
+                      <div className="d-flex align-items-center gap-2">
+                        <span className="small text-muted fw-semibold">Role:</span>
+                        <select
+                          className="form-select form-select-sm"
+                          style={{ width: "auto" }}
+                          value={userRoleFilter}
+                          onChange={(e) => {
+                            setUserRoleFilter(e.target.value);
+                            setUserPage(1);
+                          }}
+                        >
+                          <option value="ALL">All Roles</option>
+                          <option value="ADMIN">Admin</option>
+                          <option value="USER">User</option>
+                        </select>
+                      </div>
+                      <div className="d-flex align-items-center gap-2">
+                        <span className="small text-muted fw-semibold">Presence:</span>
+                        <select
+                          className="form-select form-select-sm"
+                          style={{ width: "auto" }}
+                          value={userStatusFilter}
+                          onChange={(e) => {
+                            setUserStatusFilter(e.target.value);
+                            setUserPage(1);
+                          }}
+                        >
+                          <option value="ALL">All Statuses</option>
+                          <option value="ONLINE">Online</option>
+                          <option value="OFFLINE">Offline</option>
+                        </select>
+                      </div>
+                      {(userRoleFilter !== "ALL" || userStatusFilter !== "ALL" || userScope !== "ALL" || userSearchQuery) && (
+                        <Button
+                          size="sm"
+                          variant="link"
+                          className="p-0 text-decoration-none small"
+                          onClick={() => {
+                            setUserScope("ALL");
+                            setUserRoleFilter("ALL");
+                            setUserStatusFilter("ALL");
+                            setUserSearchQuery("");
+                            setUserPage(1);
+                          }}
+                        >
+                          Reset All
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {!authOverview ? (
                   <div className="small text-muted py-4">
                     User directory is still loading. Click Refresh All to retry.
                   </div>
                 ) : (
-                  <div className="d-flex flex-column gap-3">
-                    {(authOverview.users || []).map((u) => {
-                      const draft = userAccessDrafts[u.id] || {
-                        roles: u.roles || [u.role || "CLIENT"],
-                        assetAccess: u.assetAccess || u.permissions || [],
-                      };
-                      const isExpanded = expandedUserId === u.id;
-                      return (
-                        <div key={u.id || u.email} className="admin-ticket-item">
-                          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                            <div>
-                              <div className="d-flex align-items-center gap-2 flex-wrap">
-                                <strong>{u.name}</strong> <code className="ms-1">#{u.id}</code>
-                                <Badge bg={u.online ? "success" : "secondary"} className="fw-normal">
-                                  {formatLastSeen(u.lastActiveAt, u.online)}
-                                </Badge>
-                              </div>
-                              <div className="small text-muted">{u.email}</div>
-                            </div>
-                            <div className="d-flex align-items-center gap-2 flex-wrap">
-                              <label className="form-check-label small d-inline-flex align-items-center gap-1">
-                                <input
-                                  type="checkbox"
-                                  className="form-check-input mt-0"
-                                  checked={draft.roles.includes("ADMIN")}
-                                  onChange={() => toggleUserRoleDraft(u.id, "ADMIN")}
-                                />
-                                Admin
-                              </label>
-                              <label className="form-check-label small d-inline-flex align-items-center gap-1">
-                                <input
-                                  type="checkbox"
-                                  className="form-check-input mt-0"
-                                  checked={draft.roles.includes("CLIENT")}
-                                  onChange={() => toggleUserRoleDraft(u.id, "CLIENT")}
-                                />
-                                User
-                              </label>
-                              <Button
-                                size="sm"
-                                variant="outline-secondary"
-                                className="py-0 px-2"
-                                onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
-                              >
-                                {isExpanded ? "Hide Permissions" : "Permissions"}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                className="py-0 px-2"
-                                disabled={busyUserId === u.id}
-                                onClick={() => handleSaveUserAccess(u)}
-                              >
-                                {busyUserId === u.id && <Spinner animation="border" size="sm" className="me-1" />}
-                                {busyUserId === u.id ? "Saving…" : "Save Access"}
-                              </Button>
-                              {!(authOverview?.configuredAdminEmails || []).includes((u.email || "").toLowerCase()) &&
-                                (u.email || "").toLowerCase() !== (session.user?.email || "").toLowerCase() && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline-danger"
-                                    className="py-0 px-2"
-                                    disabled={busyUserId === u.id}
-                                    onClick={() => requestDeleteUser(u)}
-                                    title={`Permanently delete ${u.email} and all associated data`}
-                                  >
-                                    {busyUserId === u.id ? (
-                                      <Spinner animation="border" size="sm" className="me-1" />
-                                    ) : (
-                                      <FiTrash2 size={12} className="me-1" />
-                                    )}
-                                    Delete
-                                  </Button>
-                                )}
-                            </div>
-                          </div>
+                  <>
+                    <div className="users-table-wrap">
+                      <table className={`users-data-table density-${userTableDensity}`}>
+                        <thead>
+                          <tr>
+                            <th className="sortable" onClick={() => toggleUserSort("id")}>
+                              <span>USER ID</span>
+                              {userSortField === "id" && (
+                                userSortDir === "asc" ? <FiArrowUp size={13} className="ms-1" /> : <FiArrowDown size={13} className="ms-1" />
+                              )}
+                            </th>
+                            <th className="sortable" onClick={() => toggleUserSort("name")}>
+                              <span>NAME</span>
+                              {userSortField === "name" && (
+                                userSortDir === "asc" ? <FiArrowUp size={13} className="ms-1" /> : <FiArrowDown size={13} className="ms-1" />
+                              )}
+                            </th>
+                            <th className="sortable" onClick={() => toggleUserSort("email")}>
+                              <span>EMAIL</span>
+                              {userSortField === "email" && (
+                                userSortDir === "asc" ? <FiArrowUp size={13} className="ms-1" /> : <FiArrowDown size={13} className="ms-1" />
+                              )}
+                            </th>
+                            <th className="sortable" onClick={() => toggleUserSort("role")}>
+                              <span>ROLE</span>
+                              {userSortField === "role" && (
+                                userSortDir === "asc" ? <FiArrowUp size={13} className="ms-1" /> : <FiArrowDown size={13} className="ms-1" />
+                              )}
+                            </th>
+                            <th>LAST ACTIVE</th>
+                            <th>STATUS</th>
+                            <th className="text-center">ACTIONS</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {paginatedUsers.length === 0 ? (
+                            <tr>
+                              <td colSpan={7} className="text-center text-muted py-4">
+                                No users match your current search or filter criteria.
+                              </td>
+                            </tr>
+                          ) : (
+                            paginatedUsers.map((u) => {
+                              const draft = userAccessDrafts[u.id] || {
+                                roles: u.roles || [u.role || "CLIENT"],
+                                assetAccess: u.assetAccess || u.permissions || [],
+                              };
+                              const isExpanded = expandedUserId === u.id;
+                              const isRowAdmin =
+                                draft.roles.includes("ADMIN") || String(u.role || "").toUpperCase() === "ADMIN";
+                              const canDeleteRow =
+                                !(authOverview?.configuredAdminEmails || []).includes((u.email || "").toLowerCase()) &&
+                                (u.email || "").toLowerCase() !== (session.user?.email || "").toLowerCase();
 
-                          {isExpanded && (
-                            <div className="mt-2 pt-2 border-top">
-                              <div className="small fw-semibold text-muted mb-1">ADMIN FEATURES</div>
-                              <div className="d-flex flex-wrap gap-2 mb-2">
-                                {ADMIN_ASSET_CATALOG.map((asset) => (
-                                  <label key={asset.key} className="small d-inline-flex align-items-center gap-1">
-                                    <input
-                                      type="checkbox"
-                                      className="form-check-input mt-0"
-                                      checked={draft.assetAccess.includes(asset.key)}
-                                      onChange={() => toggleUserAssetDraft(u.id, asset.key)}
-                                    />
-                                    <span>{asset.label}</span>
-                                  </label>
-                                ))}
-                              </div>
-                              <div className="small fw-semibold text-muted mb-1">USER FEATURES</div>
-                              <div className="d-flex flex-wrap gap-2">
-                                {CLIENT_ASSET_CATALOG.map((asset) => (
-                                  <label key={asset.key} className="small d-inline-flex align-items-center gap-1">
-                                    <input
-                                      type="checkbox"
-                                      className="form-check-input mt-0"
-                                      checked={draft.assetAccess.includes(asset.key)}
-                                      onChange={() => toggleUserAssetDraft(u.id, asset.key)}
-                                    />
-                                    <span>{asset.label}</span>
-                                  </label>
-                                ))}
-                              </div>
-                            </div>
+                              return (
+                                <React.Fragment key={u.id || u.email}>
+                                  <tr className={isExpanded ? "is-row-expanded" : ""}>
+                                    <td className="users-cell-truncate users-cell-accent" title={`#${u.id}`}>
+                                      #{u.id}
+                                    </td>
+                                    <td className="users-cell-truncate users-cell-accent" title={u.name || ""}>
+                                      {u.name || "—"}
+                                    </td>
+                                    <td className="users-cell-truncate" title={u.email || ""}>
+                                      {u.email || "—"}
+                                    </td>
+                                    <td>
+                                      <Badge bg={isRowAdmin ? "success" : "primary"} className="fw-normal">
+                                        {isRowAdmin ? "Admin" : "User"}
+                                      </Badge>
+                                    </td>
+                                    <td className="users-cell-truncate" title={formatLastSeen(u.lastActiveAt, u.online)}>
+                                      <span className={u.online ? "text-success fw-semibold" : "text-muted"}>
+                                        {formatLastSeen(u.lastActiveAt, u.online)}
+                                      </span>
+                                    </td>
+                                    <td>
+                                      <span className={`users-status-label ${u.online ? "is-online" : ""}`}>
+                                        {u.online ? "ONLINE" : "ACTIVE"}
+                                      </span>
+                                    </td>
+                                    <td className="text-center">
+                                      <button
+                                        type="button"
+                                        className={`users-action-eye ${isExpanded ? "is-open" : ""}`}
+                                        onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
+                                        title={isExpanded ? "Hide access & actions" : "View & manage user access"}
+                                        aria-label={`Manage access for ${u.email}`}
+                                      >
+                                        {isExpanded ? <FiEyeOff size={17} /> : <FiEye size={17} />}
+                                      </button>
+                                    </td>
+                                  </tr>
+                                  {isExpanded && (
+                                    <tr className="users-detail-row">
+                                      <td colSpan={7}>
+                                        <div className="users-detail-panel">
+                                          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                            <div className="d-flex align-items-center gap-3 flex-wrap">
+                                              <span className="small fw-semibold text-muted">ASSIGNED ROLES:</span>
+                                              <label className="form-check-label small d-inline-flex align-items-center gap-1">
+                                                <input
+                                                  type="checkbox"
+                                                  className="form-check-input mt-0"
+                                                  checked={draft.roles.includes("ADMIN")}
+                                                  onChange={() => toggleUserRoleDraft(u.id, "ADMIN")}
+                                                />
+                                                Admin
+                                              </label>
+                                              <label className="form-check-label small d-inline-flex align-items-center gap-1">
+                                                <input
+                                                  type="checkbox"
+                                                  className="form-check-input mt-0"
+                                                  checked={draft.roles.includes("CLIENT")}
+                                                  onChange={() => toggleUserRoleDraft(u.id, "CLIENT")}
+                                                />
+                                                User
+                                              </label>
+                                            </div>
+                                            <div className="d-flex align-items-center gap-2 flex-wrap">
+                                              <Button
+                                                size="sm"
+                                                variant="primary"
+                                                className="py-1 px-3"
+                                                disabled={busyUserId === u.id}
+                                                onClick={() => handleSaveUserAccess(u)}
+                                              >
+                                                {busyUserId === u.id && busyUserAction === "save" && (
+                                                  <Spinner animation="border" size="sm" className="me-1" />
+                                                )}
+                                                {busyUserId === u.id && busyUserAction === "save" ? "Saving…" : "Save Access"}
+                                              </Button>
+                                              {!(authOverview?.configuredAdminEmails || []).includes((u.email || "").toLowerCase()) && (
+                                                <Button
+                                                  size="sm"
+                                                  variant="outline-warning"
+                                                  className="py-1 px-3"
+                                                  disabled={busyUserId === u.id}
+                                                  onClick={() => handleResetUserPasswordByAdmin(u)}
+                                                  title={`Reset password for ${u.email} and email a new temporary password`}
+                                                >
+                                                  {busyUserId === u.id && busyUserAction === "reset" ? (
+                                                    <Spinner animation="border" size="sm" className="me-1" />
+                                                  ) : (
+                                                    <FiKey size={12} className="me-1" />
+                                                  )}
+                                                  {busyUserId === u.id && busyUserAction === "reset"
+                                                    ? "Resetting…"
+                                                    : "Reset Password"}
+                                                </Button>
+                                              )}
+                                              {canDeleteRow && (
+                                                <Button
+                                                  size="sm"
+                                                  variant="outline-danger"
+                                                  className="py-1 px-3"
+                                                  disabled={busyUserId === u.id}
+                                                  onClick={() => requestDeleteUser(u)}
+                                                  title={`Permanently delete ${u.email} and all associated data`}
+                                                >
+                                                  {busyUserId === u.id && busyUserAction === "delete" ? (
+                                                    <Spinner animation="border" size="sm" className="me-1" />
+                                                  ) : (
+                                                    <FiTrash2 size={12} className="me-1" />
+                                                  )}
+                                                  Delete
+                                                </Button>
+                                              )}
+                                            </div>
+                                          </div>
+
+                                          <div className="pt-2 border-top">
+                                            <div className="small fw-semibold text-muted mb-1">ADMIN FEATURES</div>
+                                            <div className="d-flex flex-wrap gap-3 mb-2">
+                                              {ADMIN_ASSET_CATALOG.map((asset) => (
+                                                <label key={asset.key} className="small d-inline-flex align-items-center gap-1">
+                                                  <input
+                                                    type="checkbox"
+                                                    className="form-check-input mt-0"
+                                                    checked={draft.assetAccess.includes(asset.key)}
+                                                    onChange={() => toggleUserAssetDraft(u.id, asset.key)}
+                                                  />
+                                                  <span>{asset.label}</span>
+                                                </label>
+                                              ))}
+                                            </div>
+                                            <div className="small fw-semibold text-muted mb-1">USER FEATURES</div>
+                                            <div className="d-flex flex-wrap gap-3">
+                                              {CLIENT_ASSET_CATALOG.map((asset) => (
+                                                <label key={asset.key} className="small d-inline-flex align-items-center gap-1">
+                                                  <input
+                                                    type="checkbox"
+                                                    className="form-check-input mt-0"
+                                                    checked={draft.assetAccess.includes(asset.key)}
+                                                    onChange={() => toggleUserAssetDraft(u.id, asset.key)}
+                                                  />
+                                                  <span>{asset.label}</span>
+                                                </label>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  )}
+                                </React.Fragment>
+                              );
+                            })
                           )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Pagination Footer */}
+                    <div className="users-grid-pagination">
+                      <div className="small fw-semibold">
+                        Page {safeUserPage} of {totalUserPages}
+                      </div>
+                      <div className="d-flex align-items-center gap-3 flex-wrap">
+                        <div className="d-flex align-items-center gap-2 small">
+                          <span className="text-muted">Rows per page:</span>
+                          <select
+                            className="users-rows-select"
+                            value={userRowsPerPage}
+                            onChange={(e) => {
+                              setUserRowsPerPage(Number(e.target.value));
+                              setUserPage(1);
+                            }}
+                          >
+                            <option value={5}>5</option>
+                            <option value={10}>10</option>
+                            <option value={25}>25</option>
+                            <option value={50}>50</option>
+                          </select>
                         </div>
-                      );
-                    })}
-                  </div>
+                        <div className="small text-muted">
+                          {filteredUsers.length === 0
+                            ? "0 of 0"
+                            : `${(safeUserPage - 1) * userRowsPerPage + 1}–${Math.min(
+                                safeUserPage * userRowsPerPage,
+                                filteredUsers.length
+                              )} of ${filteredUsers.length}`}
+                        </div>
+                        <div className="d-flex align-items-center gap-1">
+                          <button
+                            type="button"
+                            className="users-page-btn"
+                            disabled={safeUserPage <= 1}
+                            onClick={() => setUserPage(1)}
+                            aria-label="First page"
+                          >
+                            <FiChevronsLeft size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            className="users-page-btn"
+                            disabled={safeUserPage <= 1}
+                            onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                            aria-label="Previous page"
+                          >
+                            <FiChevronLeft size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            className="users-page-btn"
+                            disabled={safeUserPage >= totalUserPages}
+                            onClick={() => setUserPage((p) => Math.min(totalUserPages, p + 1))}
+                            aria-label="Next page"
+                          >
+                            <FiChevronRight size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            className="users-page-btn"
+                            disabled={safeUserPage >= totalUserPages}
+                            onClick={() => setUserPage(totalUserPages)}
+                            aria-label="Last page"
+                          >
+                            <FiChevronsRight size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </>
                 )}
 
                 {Array.isArray(authOverview?.deregisteredUsers) && authOverview.deregisteredUsers.length > 0 && (

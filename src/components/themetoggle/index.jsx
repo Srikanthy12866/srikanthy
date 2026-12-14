@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { FiMoon, FiSun, FiCoffee } from "react-icons/fi";
+import { FiMoon, FiSun } from "react-icons/fi";
 import "./style.css";
 
-const THEMES = ["dark", "light", "cream"];
+const THEMES = ["dark", "light"];
 
 const THEME_META = {
   dark: { label: "Dark · Stars", next: "Light (Snow)" },
-  light: { label: "Light · Snow", next: "Cream (Autumn)" },
-  cream: { label: "Cream · Autumn", next: "Dark (Stars)" },
+  light: { label: "Light · Snow", next: "Dark (Stars)" },
 };
 
 const Themetoggle = () => {
@@ -30,14 +29,10 @@ const Themetoggle = () => {
   }, [theme]);
 
   const getIcon = () => {
-    switch (theme) {
-      case "light":
-        return <FiSun className="theme-icon light-icon" />;
-      case "cream":
-        return <FiCoffee className="theme-icon cream-icon" />;
-      default:
-        return <FiMoon className="theme-icon dark-icon" />;
+    if (theme === "light") {
+      return <FiSun className="theme-icon light-icon" />;
     }
+    return <FiMoon className="theme-icon dark-icon" />;
   };
 
   const info = THEME_META[theme] || THEME_META.dark;

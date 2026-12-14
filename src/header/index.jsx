@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { FiShield, FiMessageCircle, FiList, FiUser } from "react-icons/fi";
 import { logotext, contactConfig } from "../content_option";
 import Themetoggle from "../components/themetoggle";
+import { UserSideNav } from "../components/UserSideNav/UserSideNav";
 import { authService } from "../utils/authService";
 import { safeParseJson } from "../utils/httpClient";
 
@@ -86,6 +87,11 @@ const Headermain = () => {
   const isChatActive = location.pathname === "/chat";
   const isProfileActive = location.pathname === "/profile";
   const isAdminActive = location.pathname === "/admin";
+
+  // Logged-in users & admins get the sleek collapsible vertical side navigation bar
+  if (session.isAuthenticated) {
+    return <UserSideNav session={session} unreadChat={unreadChat} />;
+  }
 
   return (
     <>

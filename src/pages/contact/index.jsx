@@ -16,6 +16,8 @@ import {
 } from "../../utils/validation";
 import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
 import { HighlightedTickets } from "../../components/HighlightedTickets/HighlightedTickets";
+import { TurnstileWidget } from "../../components/TurnstileWidget";
+import { PasswordField } from "../../components/PasswordField";
 import { Container, Row, Col, Alert, Modal, Button, Spinner } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import {
@@ -120,16 +122,34 @@ export const ContactUs = () => {
   const [versionDrafts, setVersionDrafts] = useState({});
   const [highlightRefreshKey, setHighlightRefreshKey] = useState(0);
 
-  // Login / Register Modal State (with 2-Step Email OTP + Anti-Bot Honeypot)
+  // Login / Register / Password Reset Modal State (2-Step Email OTP + Anti-Bot Guards)
   const [showLoginModal, setShowLoginModal] = useState(false);
-  const [authMode, setAuthMode] = useState("login"); // "login" | "register"
+  const [authMode, setAuthMode] = useState("login"); // "login" | "register" | "reset"
   const [authForm, setAuthForm] = useState({ name: "", email: "", password: "", confirmPassword: "", website: "" });
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpInfo, setOtpInfo] = useState("");
+  const [authSuccessInfo, setAuthSuccessInfo] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [loginError, setLoginError] = useState("");
+  const [authFormLoadedAt, setAuthFormLoadedAt] = useState(() => Date.now());
+  const [authTurnstileToken, setAuthTurnstileToken] = useState("");
+  const [authTurnstileResetKey, setAuthTurnstileResetKey] = useState(0);
+
+  // Public form anti-bot timing, honeypot & Turnstile state
+  const [pageFormLoadedAt, setPageFormLoadedAt] = useState(() => Date.now());
+  const [publicHoneypot, setPublicHoneypot] = useState("");
+  const [publicTurnstileToken, setPublicTurnstileToken] = useState("");
+  const [publicTurnstileResetKey, setPublicTurnstileResetKey] = useState(0);
+
+  useEffect(() => {
+    if (showLoginModal) {
+      setAuthFormLoadedAt(Date.now());
+      setAuthTurnstileToken("");
+      setAuthTurnstileResetKey((k) => k + 1);
+    }
+  }, [showLoginModal]);
 
   useEffect(() => {
     if (otpCooldown <= 0) return undefined;
@@ -174,6 +194,15 @@ export const ContactUs = () => {
     ticketCode: null,
   });
 
+  // Auto-dismiss transient alerts after 5 seconds when no ticket reference code needs copying
+  useEffect(() => {
+    if (!alert.show || alert.ticketCode) return undefined;
+    const timer = setTimeout(() => {
+      setAlert((prev) => ({ ...prev, show: false }));
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [alert.show, alert.message, alert.ticketCode]);
+
   // Subscribe to authService and verify active session on mount
   useEffect(() => {
     const unsubscribe = authService.subscribe((session) => {
@@ -204,6 +233,9 @@ export const ContactUs = () => {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get("tab");
+    if (params.get("signin") === "1" && !authService.getSession().isAuthenticated) {
+      setShowLoginModal(true);
+    }
     if (window.location.hash === "#report-ticket" || tabParam === "ticket") {
       setActiveTab("ticket");
     } else if (!isAdmin && (tabParam === "collab" || params.get("type") === "hire")) {
@@ -414,13 +446,18 @@ export const ContactUs = () => {
     setOtpStep(false);
     setOtpCode("");
     setOtpInfo("");
+    setAuthSuccessInfo("");
     setOtpCooldown(0);
     setLoginError("");
+    setAuthFormLoadedAt(Date.now());
+    setAuthTurnstileToken("");
+    setAuthTurnstileResetKey((k) => k + 1);
   };
 
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setLoginError("");
+    setAuthSuccessInfo("");
 
     // Anti-bot honeypot check
     if (authForm.website && authForm.website.trim() !== "") {
@@ -434,7 +471,66 @@ export const ContactUs = () => {
       return;
     }
 
-    // Step 2: Verify 6-digit OTP
+    const botMeta = {
+      formLoadedAt: authFormLoadedAt,
+      turnstileToken: authTurnstileToken,
+    };
+
+    // Forgot Password / Email Password Reset Flow
+    if (authMode === "reset") {
+      if (otpStep) {
+        const otpCheck = validateOtpCode(otpCode);
+        if (!otpCheck.valid) {
+          setLoginError(otpCheck.error);
+          return;
+        }
+        const newPassCheck = validatePassword(authForm.password, {
+          isRegister: true,
+          confirmPassword: authForm.confirmPassword,
+        });
+        if (!newPassCheck.valid) {
+          setLoginError(newPassCheck.error);
+          return;
+        }
+        setAuthSubmitting(true);
+        try {
+          const result = await authService.confirmPasswordReset(
+            emailCheck.value,
+            otpCheck.value,
+            authForm.password,
+            authForm.website,
+            botMeta
+          );
+          setAuthMode("login");
+          setAuthForm({ name: "", email: emailCheck.value, password: "", confirmPassword: "", website: "" });
+          resetAuthModalState();
+          setAuthSuccessInfo(result.message);
+        } catch (err) {
+          setLoginError(err.message || "Unable to reset password. Please check your code and choose a new password.");
+        } finally {
+          setAuthSubmitting(false);
+        }
+        return;
+      }
+
+      setAuthSubmitting(true);
+      try {
+        const res = await authService.requestPasswordReset(emailCheck.value, authForm.website, botMeta);
+        setOtpStep(true);
+        setOtpCode("");
+        setAuthForm((prev) => ({ ...prev, password: "", confirmPassword: "" }));
+        setOtpInfo(res.message);
+        setOtpCooldown(res.resendAfterSeconds || 60);
+        setAuthTurnstileResetKey((k) => k + 1);
+      } catch (err) {
+        setLoginError(err.message || "Unable to send password reset code.");
+      } finally {
+        setAuthSubmitting(false);
+      }
+      return;
+    }
+
+    // Step 2: Verify 6-digit OTP for Login / Register
     if (otpStep) {
       const otpCheck = validateOtpCode(otpCode);
       if (!otpCheck.valid) {
@@ -486,8 +582,8 @@ export const ContactUs = () => {
     try {
       const challenge =
         authMode === "register"
-          ? await authService.requestRegisterOtp(authForm.name.trim(), emailCheck.value, authForm.password, authForm.website)
-          : await authService.requestLoginOtp(emailCheck.value, authForm.password, authForm.website);
+          ? await authService.requestRegisterOtp(authForm.name.trim(), emailCheck.value, authForm.password, authForm.website, botMeta)
+          : await authService.requestLoginOtp(emailCheck.value, authForm.password, authForm.website, botMeta);
 
       if (!challenge.otpRequired && challenge.session) {
         setShowLoginModal(false);
@@ -519,10 +615,13 @@ export const ContactUs = () => {
     setAuthSubmitting(true);
     try {
       const emailCheck = validateEmail(authForm.email, "Email address");
+      const botMeta = { formLoadedAt: authFormLoadedAt, turnstileToken: authTurnstileToken };
       const challenge =
-        authMode === "register"
-          ? await authService.requestRegisterOtp(authForm.name.trim(), emailCheck.value, authForm.password, authForm.website)
-          : await authService.requestLoginOtp(emailCheck.value, authForm.password, authForm.website);
+        authMode === "reset"
+          ? await authService.requestPasswordReset(emailCheck.value, authForm.website, botMeta)
+          : authMode === "register"
+          ? await authService.requestRegisterOtp(authForm.name.trim(), emailCheck.value, authForm.password, authForm.website, botMeta)
+          : await authService.requestLoginOtp(emailCheck.value, authForm.password, authForm.website, botMeta);
       setOtpInfo(challenge.message);
       setOtpCooldown(challenge.resendAfterSeconds || 60);
     } catch (err) {
@@ -587,6 +686,9 @@ export const ContactUs = () => {
           email: emailCheck.value,
           subject: subjectCheck.value || "Direct Portfolio Message",
           message: msgCheck.value,
+          website: publicHoneypot,
+          formLoadedAt: pageFormLoadedAt,
+          turnstileToken: publicTurnstileToken,
         }),
       });
 
@@ -671,6 +773,9 @@ ${proposalCheck.value}
       email: emailCheck.value,
       subject: `[Commercial Collaboration] ${collabData.collabType} - ${orgCheck.value}`,
       message: formattedMessage,
+      website: publicHoneypot,
+      formLoadedAt: pageFormLoadedAt,
+      turnstileToken: publicTurnstileToken,
     };
 
     try {
@@ -940,6 +1045,9 @@ ${proposalCheck.value}
         locationInfo: locCheck.value,
         ipDetails: ipCheck.value,
         systemDetails: grievanceMeta.systemDetails,
+        website: publicHoneypot,
+        formLoadedAt: pageFormLoadedAt,
+        turnstileToken: publicTurnstileToken,
       };
       const res = isAuthenticated
         ? await authService.authorizedFetch(contactConfig.grievancesEndpoint, {
@@ -1073,6 +1181,9 @@ ${proposalCheck.value}
       userName: nameCheck.value,
       userEmail: emailCheck.value,
       description: descCheck.value,
+      website: publicHoneypot,
+      formLoadedAt: pageFormLoadedAt,
+      turnstileToken: publicTurnstileToken,
     };
 
     setLoading(true);
@@ -1158,13 +1269,15 @@ ${proposalCheck.value}
           <meta name="description" content={meta.description} />
         </Helmet>
 
-        {/* Back Link */}
-        <div className="mb-3 pt-4">
-          <Link to="/" className="back-to-home-link d-inline-flex align-items-center text-decoration-none">
-            <FiArrowLeft className="me-2" />
-            <span>Back to Portfolio Overview</span>
-          </Link>
-        </div>
+        {/* Back Link (only for guests who do not have the vertical sidebar) */}
+        {!isAuthenticated && (
+          <div className="mb-3 pt-4">
+            <Link to="/" className="back-to-home-link d-inline-flex align-items-center text-decoration-none">
+              <FiArrowLeft className="me-2" />
+              <span>Back to Portfolio Overview</span>
+            </Link>
+          </div>
+        )}
 
         <Row className="mb-4 mt-2">
           <Col lg="10">
@@ -2312,7 +2425,11 @@ ${proposalCheck.value}
           <Modal.Header closeButton={!authSubmitting}>
             <Modal.Title className="fs-5 d-flex align-items-center gap-2">
               <FiLock className="text-primary" />{" "}
-              {otpStep
+              {authMode === "reset"
+                ? otpStep
+                  ? "Enter Reset Code & New Password"
+                  : "Reset Account Password"
+                : otpStep
                 ? "Verify Email OTP"
                 : authMode === "login"
                 ? "Sign In to Go-Seek Account"
@@ -2320,7 +2437,7 @@ ${proposalCheck.value}
             </Modal.Title>
           </Modal.Header>
           <Modal.Body>
-            {!otpStep && (
+            {!otpStep && authMode !== "reset" && (
               <div className="btn-group w-100 mb-3" role="group">
                 <button
                   type="button"
@@ -2348,13 +2465,18 @@ ${proposalCheck.value}
             )}
 
             <p className="text-muted small mb-3">
-              {otpStep
+              {authMode === "reset"
+                ? otpStep
+                  ? "Enter the 6-digit code sent to your registered email and choose a brand-new password (previous passwords cannot be reused)."
+                  : "Enter your registered email address and we will send a 6-digit password reset code."
+                : otpStep
                 ? "Enter the 6-digit verification code sent to your email address to complete sign-in."
                 : authMode === "login"
                 ? "Sign in with your email and password. Normal users verify login via a 6-digit email OTP."
                 : "Register a user account. We will email a 6-digit OTP to verify your address before activating your account."}
             </p>
 
+            {authSuccessInfo && <Alert variant="success" className="py-2 small">{authSuccessInfo}</Alert>}
             {otpStep && otpInfo && <Alert variant="info" className="py-2 small">{otpInfo}</Alert>}
             {loginError && <Alert variant="danger" className="py-2 small">{loginError}</Alert>}
 
@@ -2372,23 +2494,60 @@ ${proposalCheck.value}
               </div>
 
               {otpStep ? (
-                <div className="mb-3">
-                  <label className="form-label small text-muted">6-Digit Verification Code (OTP) *</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="\d{6}"
-                    maxLength={6}
-                    autoComplete="one-time-code"
-                    className="form-control form-control-sm text-center fw-bold fs-5"
-                    style={{ letterSpacing: "0.35em" }}
-                    placeholder="000000"
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    disabled={authSubmitting}
-                    required
-                  />
-                  <div className="d-flex justify-content-between align-items-center mt-2">
+                <>
+                  <div className="mb-3">
+                    <label className="form-label small text-muted">
+                      {authMode === "reset" ? "6-Digit Password Reset Code *" : "6-Digit Verification Code (OTP) *"}
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="\d{6}"
+                      maxLength={6}
+                      autoComplete="one-time-code"
+                      className="form-control form-control-sm text-center fw-bold fs-5"
+                      style={{ letterSpacing: "0.35em" }}
+                      placeholder="000000"
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      disabled={authSubmitting}
+                      required
+                    />
+                  </div>
+
+                  {authMode === "reset" && (
+                    <>
+                      <div className="mb-3">
+                        <label className="form-label small text-muted">New Password *</label>
+                        <PasswordField
+                          className="form-control form-control-sm"
+                          placeholder="8+ chars (upper, lower, number, symbol)"
+                          maxLength={72}
+                          minLength={8}
+                          autoComplete="new-password"
+                          value={authForm.password}
+                          onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                          disabled={authSubmitting}
+                        />
+                        <div className="form-text small">Previous passwords cannot be reused.</div>
+                      </div>
+                      <div className="mb-3">
+                        <label className="form-label small text-muted">Confirm New Password *</label>
+                        <PasswordField
+                          className="form-control form-control-sm"
+                          placeholder="Re-enter your new password"
+                          maxLength={72}
+                          minLength={8}
+                          autoComplete="new-password"
+                          value={authForm.confirmPassword}
+                          onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
+                          disabled={authSubmitting}
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  <div className="d-flex justify-content-between align-items-center mt-2 mb-2">
                     <button
                       type="button"
                       className="btn btn-link btn-sm p-0 text-decoration-none"
@@ -2403,10 +2562,10 @@ ${proposalCheck.value}
                       disabled={authSubmitting || otpCooldown > 0}
                       onClick={handleResendOtp}
                     >
-                      {otpCooldown > 0 ? `Resend OTP in ${otpCooldown}s` : "Resend OTP"}
+                      {otpCooldown > 0 ? `Resend code in ${otpCooldown}s` : "Resend code"}
                     </button>
                   </div>
-                </div>
+                </>
               ) : (
                 <>
                   {authMode === "register" && (
@@ -2441,27 +2600,58 @@ ${proposalCheck.value}
                     />
                   </div>
 
-                  <div className="mb-3">
-                    <label className="form-label small text-muted">Password *</label>
-                    <input
-                      type="password"
-                      className="form-control form-control-sm"
-                      placeholder={authMode === "register" ? "Minimum 8 characters" : "••••••••"}
-                      maxLength={128}
-                      autoComplete={authMode === "register" ? "new-password" : "current-password"}
-                      value={authForm.password}
-                      onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
-                      minLength={authMode === "register" ? 8 : undefined}
-                      disabled={authSubmitting}
-                      required
-                    />
-                  </div>
+                  {authMode !== "reset" && (
+                    <div className="mb-2">
+                      <label className="form-label small text-muted">Password *</label>
+                      <PasswordField
+                        className="form-control form-control-sm"
+                        placeholder={authMode === "register" ? "Minimum 8 characters" : "••••••••"}
+                        maxLength={128}
+                        autoComplete={authMode === "register" ? "new-password" : "current-password"}
+                        value={authForm.password}
+                        onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                        minLength={authMode === "register" ? 8 : undefined}
+                        disabled={authSubmitting}
+                      />
+                    </div>
+                  )}
+
+                  {authMode === "login" && (
+                    <div className="d-flex justify-content-end mb-2">
+                      <button
+                        type="button"
+                        className="btn btn-link btn-sm p-0 text-decoration-none"
+                        disabled={authSubmitting}
+                        onClick={() => {
+                          setAuthMode("reset");
+                          resetAuthModalState();
+                        }}
+                      >
+                        Forgot Password?
+                      </button>
+                    </div>
+                  )}
+
+                  {authMode === "reset" && (
+                    <div className="mb-2">
+                      <button
+                        type="button"
+                        className="btn btn-link btn-sm p-0 text-decoration-none"
+                        disabled={authSubmitting}
+                        onClick={() => {
+                          setAuthMode("login");
+                          resetAuthModalState();
+                        }}
+                      >
+                        ← Back to Sign In
+                      </button>
+                    </div>
+                  )}
 
                   {authMode === "register" && (
                     <div className="mb-3">
                       <label className="form-label small text-muted">Confirm Password *</label>
-                      <input
-                        type="password"
+                      <PasswordField
                         className="form-control form-control-sm"
                         placeholder="Re-enter your password"
                         maxLength={128}
@@ -2469,12 +2659,16 @@ ${proposalCheck.value}
                         value={authForm.confirmPassword}
                         onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
                         disabled={authSubmitting}
-                        required
                       />
                     </div>
                   )}
                 </>
               )}
+
+              <TurnstileWidget
+                onVerify={setAuthTurnstileToken}
+                resetKey={authTurnstileResetKey}
+              />
 
               <div className="d-flex justify-content-end gap-2 mt-4">
                 <Button
@@ -2482,6 +2676,7 @@ ${proposalCheck.value}
                   size="sm"
                   onClick={() => {
                     setShowLoginModal(false);
+                    setAuthMode("login");
                     resetAuthModalState();
                   }}
                   disabled={authSubmitting}
@@ -2491,9 +2686,17 @@ ${proposalCheck.value}
                 <Button variant="primary" size="sm" type="submit" disabled={authSubmitting}>
                   {authSubmitting && <Spinner animation="border" size="sm" className="me-2" />}
                   {authSubmitting
-                    ? otpStep
+                    ? authMode === "reset"
+                      ? otpStep
+                        ? "Resetting Password…"
+                        : "Sending Reset Code…"
+                      : otpStep
                       ? "Verifying OTP…"
                       : "Sending OTP…"
+                    : authMode === "reset"
+                    ? otpStep
+                      ? "Reset Password"
+                      : "Send Reset Code"
                     : otpStep
                     ? "Verify & Continue"
                     : authMode === "login"

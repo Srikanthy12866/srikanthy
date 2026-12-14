@@ -15,7 +15,6 @@ const BASE_NAME = import.meta.env.BASE_URL;
 const CURSOR_COLORS = {
   dark: "56, 189, 248",
   light: "2, 132, 199",
-  cream: "194, 89, 63",
 };
 
 function ScrollToTop(props) {

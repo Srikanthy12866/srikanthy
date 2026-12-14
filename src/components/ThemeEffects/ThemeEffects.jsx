@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Particles, ParticlesProvider } from "@tsparticles/react";
 import { loadSlim } from "@tsparticles/slim";
 import Snowfall from "react-snowfall";
-import { FallingLeaves } from "falling-leaves/react";
 import "./style.css";
 
 // Stable module-level initializer required by @tsparticles/react v4 ParticlesProvider
@@ -82,9 +81,6 @@ const DARK_PARTICLES_OPTIONS = {
   },
 };
 
-const LEAF_SHAPES = ["maple", "ginkgo", "oak", "birch"];
-const LEAF_COLORS = ["#c2593f", "#d97706", "#b45309", "#92400e", "#ca8a04", "#a16207"];
-
 const readActiveTheme = () => {
   if (typeof document === "undefined") return "dark";
   return (
@@ -139,27 +135,6 @@ const LightSnowfall = () => {
   );
 };
 
-const CreamAutumnLeaves = () => {
-  return (
-    <div className="theme-effect-layer theme-effect-cream" aria-hidden="true">
-      <FallingLeaves
-        fullScreen
-        count={24}
-        size={[14, 26]}
-        speed={[0.5, 1.15]}
-        wind={[-0.25, 0.55]}
-        sway={[0.5, 1.25]}
-        rotationSpeed={[-1.2, 1.2]}
-        shapes={LEAF_SHAPES}
-        colors={LEAF_COLORS}
-        opacity={0.68}
-        zIndex={3}
-        respectReducedMotion
-      />
-    </div>
-  );
-};
-
 export const ThemeEffects = () => {
   const [theme, setTheme] = useState(readActiveTheme);
 
@@ -194,7 +169,6 @@ export const ThemeEffects = () => {
 
       {theme === "dark" && <DarkConstellation />}
       {theme === "light" && <LightSnowfall />}
-      {theme === "cream" && <CreamAutumnLeaves />}
     </>
   );
 };

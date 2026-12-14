@@ -259,3 +259,292 @@
   --bs-table-bg: transparent;
   --bs-table-color: var(--text-color);
 }
+
+
+/* ==========================================================================
+   Users List Enterprise Data-Grid Layout (Theme-Aware: Dark & Light)
+   ========================================================================== */
+.users-grid-heading {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--accent-color);
+}
+
+.users-scope-wrapper {
+  position: relative;
+  max-width: 320px;
+}
+
+.users-scope-label {
+  position: absolute;
+  top: -8px;
+  left: 12px;
+  padding: 0 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-color-2);
+  background: var(--primary-color);
+  border-radius: 4px;
+  z-index: 1;
+}
+
+.users-scope-select {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--input-bg);
+  color: var(--text-color);
+  font-size: 0.88rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.users-scope-select option {
+  background: var(--bg-color);
+  color: var(--text-color);
+}
+
+.users-grid-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.users-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  max-width: 340px;
+}
+
+.users-search-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--text-color-2);
+  pointer-events: none;
+}
+
+.users-search-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 32px 0 36px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--input-bg);
+  color: var(--text-color);
+  font-size: 0.86rem;
+  outline: none;
+}
+
+.users-search-input:focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.users-search-clear {
+  position: absolute;
+  right: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-color-2);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.users-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--card-border);
+  background: var(--badge-bg);
+  color: var(--badge-color);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.users-toolbar-btn:hover:not(:disabled),
+.users-toolbar-btn.is-active {
+  background: var(--accent-color);
+  color: var(--accent-contrast);
+  border-color: var(--accent-color);
+}
+
+.users-toolbar-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.users-filter-drawer {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--primary-color);
+  border: 1px solid var(--card-border);
+}
+
+.users-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+
+.users-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  color: var(--text-color);
+}
+
+.users-data-table thead th {
+  background: var(--badge-bg);
+  color: var(--badge-color);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 12px 14px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--card-border);
+  user-select: none;
+}
+
+.users-data-table thead th.sortable {
+  cursor: pointer;
+}
+
+.users-data-table thead th.sortable:hover {
+  filter: brightness(1.08);
+}
+
+.users-data-table tbody tr {
+  border-bottom: 1px solid var(--card-border);
+  transition: background 0.15s ease;
+}
+
+.users-data-table tbody tr:nth-child(even):not(.users-detail-row) {
+  background: var(--primary-color);
+}
+
+.users-data-table tbody tr:hover:not(.users-detail-row) {
+  background: var(--badge-bg);
+}
+
+.users-data-table.density-compact tbody td {
+  padding: 7px 12px;
+}
+
+.users-data-table.density-standard tbody td {
+  padding: 11px 14px;
+}
+
+.users-data-table.density-comfortable tbody td {
+  padding: 16px 14px;
+}
+
+.users-cell-truncate {
+  max-width: 210px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.users-cell-accent {
+  color: var(--text-color-3);
+  font-weight: 600;
+}
+
+.users-status-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--success-text);
+}
+
+.users-action-eye {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--accent-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.users-action-eye:hover,
+.users-action-eye.is-open {
+  background: var(--badge-bg);
+  color: var(--badge-color);
+}
+
+.users-detail-row td {
+  padding: 0 !important;
+  background: var(--primary-color);
+}
+
+.users-detail-panel {
+  padding: 14px 16px;
+}
+
+.users-grid-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 14px;
+  color: var(--text-color);
+}
+
+.users-rows-select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--input-bg);
+  color: var(--text-color);
+  font-size: 0.82rem;
+}
+
+.users-rows-select option {
+  background: var(--bg-color);
+  color: var(--text-color);
+}
+
+.users-page-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.users-page-btn:hover:not(:disabled) {
+  background: var(--badge-bg);
+  color: var(--accent-color);
+}
+
+.users-page-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}

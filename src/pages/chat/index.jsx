@@ -22,6 +22,8 @@ import {
   validateOtpCode,
 } from "../../utils/validation";
 import { safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
+import { TurnstileWidget } from "../../components/TurnstileWidget";
+import { PasswordField } from "../../components/PasswordField";
 import "./style.css";
 
 const fmtTime = (val) => {
@@ -46,15 +48,19 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     else if (!canUseAdminChat && canUseClientChat) setChatViewMode("client");
   }, [canUseAdminChat, canUseClientChat]);
 
-  // Sign-in form when unauthenticated (2-Step Email OTP for normal users + anti-bot honeypot)
-  const [authMode, setAuthMode] = useState("login");
-  const [authForm, setAuthForm] = useState({ name: "", email: "", password: "", website: "" });
+  // Sign-in / Register / Password Reset form when unauthenticated
+  const [authMode, setAuthMode] = useState("login"); // "login" | "register" | "reset"
+  const [authForm, setAuthForm] = useState({ name: "", email: "", password: "", confirmPassword: "", website: "" });
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpInfo, setOtpInfo] = useState("");
+  const [authSuccess, setAuthSuccess] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [authFormLoadedAt, setAuthFormLoadedAt] = useState(() => Date.now());
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   useEffect(() => {
     if (otpCooldown <= 0) return undefined;
@@ -370,6 +376,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setAuthError("");
+    setAuthSuccess("");
     if (authForm.website && authForm.website.trim() !== "") {
       setAuthError("Automated request rejected.");
       return;
@@ -378,6 +385,64 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     const emailCheck = validateEmail(authForm.email, "Email address");
     if (!emailCheck.valid) {
       setAuthError(emailCheck.error);
+      return;
+    }
+
+    const botMeta = { formLoadedAt: authFormLoadedAt, turnstileToken };
+
+    if (authMode === "reset") {
+      if (otpStep) {
+        const otpCheck = validateOtpCode(otpCode);
+        if (!otpCheck.valid) {
+          setAuthError(otpCheck.error);
+          return;
+        }
+        const passCheck = validatePassword(authForm.password, {
+          isRegister: true,
+          confirmPassword: authForm.confirmPassword,
+        });
+        if (!passCheck.valid) {
+          setAuthError(passCheck.error);
+          return;
+        }
+        setAuthBusy(true);
+        try {
+          const result = await authService.confirmPasswordReset(
+            emailCheck.value,
+            otpCheck.value,
+            authForm.password,
+            authForm.website,
+            botMeta
+          );
+          setAuthMode("login");
+          setAuthForm({ name: "", email: emailCheck.value, password: "", confirmPassword: "", website: "" });
+          setOtpStep(false);
+          setOtpCode("");
+          setOtpInfo("");
+          setAuthSuccess(result.message);
+          setTurnstileResetKey((k) => k + 1);
+        } catch (err) {
+          setAuthError(err.message || "Unable to reset password.");
+        } finally {
+          setAuthBusy(false);
+        }
+        return;
+      }
+
+      setAuthBusy(true);
+      try {
+        const res = await authService.requestPasswordReset(emailCheck.value, authForm.website, botMeta);
+        setOtpStep(true);
+        setOtpCode("");
+        setAuthForm((prev) => ({ ...prev, password: "", confirmPassword: "" }));
+        setOtpInfo(res.message);
+        setOtpCooldown(res.resendAfterSeconds || 60);
+        setTurnstileResetKey((k) => k + 1);
+      } catch (err) {
+        setAuthError(err.message || "Unable to send password reset code.");
+      } finally {
+        setAuthBusy(false);
+      }
       return;
     }
 
@@ -394,7 +459,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         } else {
           await authService.verifyLoginOtp(emailCheck.value, otpCheck.value);
         }
-        setAuthForm({ name: "", email: "", password: "", website: "" });
+        setAuthForm({ name: "", email: "", password: "", confirmPassword: "", website: "" });
         setOtpStep(false);
         setOtpCode("");
         setOtpInfo("");
@@ -413,7 +478,10 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         return;
       }
     }
-    const passCheck = validatePassword(authForm.password, { isRegister: authMode === "register" });
+    const passCheck = validatePassword(authForm.password, {
+      isRegister: authMode === "register",
+      confirmPassword: authMode === "register" ? authForm.confirmPassword : undefined,
+    });
     if (!passCheck.valid) {
       setAuthError(passCheck.error);
       return;
@@ -423,10 +491,10 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     try {
       const challenge =
         authMode === "register"
-          ? await authService.requestRegisterOtp(authForm.name.trim(), emailCheck.value, authForm.password, authForm.website)
-          : await authService.requestLoginOtp(emailCheck.value, authForm.password, authForm.website);
+          ? await authService.requestRegisterOtp(authForm.name.trim(), emailCheck.value, authForm.password, authForm.website, botMeta)
+          : await authService.requestLoginOtp(emailCheck.value, authForm.password, authForm.website, botMeta);
       if (!challenge.otpRequired && challenge.session) {
-        setAuthForm({ name: "", email: "", password: "", website: "" });
+        setAuthForm({ name: "", email: "", password: "", confirmPassword: "", website: "" });
         return;
       }
       setOtpStep(true);
@@ -446,30 +514,37 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         <div className="chat-enc-pill mb-3">
           <FiMessageCircle size={13} /> DIRECT CHAT
         </div>
-        <h3 className="fw-bold mb-2">Direct Chat with Srikanth</h3>
+        <h3 className="fw-bold mb-2">
+          {authMode === "reset" ? "Reset Account Password" : "Direct Chat with Srikanth"}
+        </h3>
         <p className="text-muted small mb-4">
-          Sign in with your account to send messages and stay connected directly.
+          {authMode === "reset"
+            ? otpStep
+              ? "Enter the 6-digit reset code sent to your email and choose a brand-new password (previous passwords cannot be reused)."
+              : "Enter your registered email address to receive a 6-digit password reset code."
+            : "Sign in with your account to send messages and stay connected directly."}
         </p>
 
-        {!otpStep && (
+        {!otpStep && authMode !== "reset" && (
           <div className="btn-group w-100 mb-3">
             <button
               type="button"
               className={`btn btn-sm ${authMode === "login" ? "btn-primary" : "btn-outline-secondary"}`}
-              onClick={() => { setAuthMode("login"); setAuthError(""); setOtpStep(false); }}
+              onClick={() => { setAuthMode("login"); setAuthError(""); setAuthSuccess(""); setOtpStep(false); setAuthFormLoadedAt(Date.now()); }}
             >
               Sign In
             </button>
             <button
               type="button"
               className={`btn btn-sm ${authMode === "register" ? "btn-primary" : "btn-outline-secondary"}`}
-              onClick={() => { setAuthMode("register"); setAuthError(""); setOtpStep(false); }}
+              onClick={() => { setAuthMode("register"); setAuthError(""); setAuthSuccess(""); setOtpStep(false); setAuthFormLoadedAt(Date.now()); }}
             >
               Register User Account
             </button>
           </div>
         )}
 
+        {authSuccess && <Alert variant="success" className="small py-2">{authSuccess}</Alert>}
         {otpStep && otpInfo && <Alert variant="info" className="small py-2">{otpInfo}</Alert>}
         {authError && <Alert variant="danger" className="small py-2">{authError}</Alert>}
 
@@ -494,19 +569,67 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                 autoComplete="one-time-code"
                 className="form-control text-center fw-bold fs-5"
                 style={{ letterSpacing: "0.35em" }}
-                placeholder="Enter 6-digit OTP"
+                placeholder={authMode === "reset" ? "Enter 6-digit Reset Code" : "Enter 6-digit OTP"}
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                 disabled={authBusy}
                 required
               />
-              <div className="d-flex justify-content-between small">
+              {authMode === "reset" && (
+                <>
+                  <PasswordField
+                    className="form-control"
+                    placeholder="New Password (8+ chars, upper, lower, number, symbol)"
+                    value={authForm.password}
+                    onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                    minLength={8}
+                    maxLength={72}
+                    autoComplete="new-password"
+                    disabled={authBusy}
+                  />
+                  <PasswordField
+                    className="form-control"
+                    placeholder="Confirm New Password"
+                    value={authForm.confirmPassword}
+                    onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
+                    minLength={8}
+                    maxLength={72}
+                    autoComplete="new-password"
+                    disabled={authBusy}
+                  />
+                </>
+              )}
+              <div className="d-flex justify-content-between align-items-center small">
                 <button type="button" className="btn btn-link btn-sm p-0 text-decoration-none" onClick={() => { setOtpStep(false); setAuthError(""); }}>
                   Back
                 </button>
-                <span className="text-muted">
-                  {otpCooldown > 0 ? `Resend available in ${otpCooldown}s` : "Check your email inbox"}
-                </span>
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 text-decoration-none"
+                  disabled={authBusy || otpCooldown > 0}
+                  onClick={async () => {
+                    if (otpCooldown > 0 || authBusy) return;
+                    setAuthError("");
+                    setAuthBusy(true);
+                    try {
+                      const botMeta = { formLoadedAt: authFormLoadedAt, turnstileToken };
+                      const res =
+                        authMode === "reset"
+                          ? await authService.requestPasswordReset(authForm.email, authForm.website, botMeta)
+                          : authMode === "register"
+                          ? await authService.requestRegisterOtp(authForm.name.trim(), authForm.email, authForm.password, authForm.website, botMeta)
+                          : await authService.requestLoginOtp(authForm.email, authForm.password, authForm.website, botMeta);
+                      setOtpInfo(res.message);
+                      setOtpCooldown(res.resendAfterSeconds || 60);
+                    } catch (err) {
+                      setAuthError(err.message || "Unable to resend verification code.");
+                    } finally {
+                      setAuthBusy(false);
+                    }
+                  }}
+                >
+                  {otpCooldown > 0 ? `Resend code in ${otpCooldown}s` : "Resend code"}
+                </button>
               </div>
             </>
           ) : (
@@ -533,25 +656,71 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                 autoComplete="email"
                 required
               />
-              <input
-                type="password"
-                className="form-control"
-                placeholder="Password"
-                value={authForm.password}
-                onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
-                minLength={authMode === "register" ? 8 : undefined}
-                maxLength={128}
-                autoComplete={authMode === "register" ? "new-password" : "current-password"}
-                required
-              />
+              {authMode !== "reset" && (
+                <>
+                  <PasswordField
+                    className="form-control"
+                    placeholder={authMode === "register" ? "Password (min 8 chars)" : "Password"}
+                    value={authForm.password}
+                    onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                    minLength={authMode === "register" ? 8 : undefined}
+                    maxLength={128}
+                    autoComplete={authMode === "register" ? "new-password" : "current-password"}
+                    disabled={authBusy}
+                  />
+                  {authMode === "register" && (
+                    <PasswordField
+                      className="form-control"
+                      placeholder="Confirm Password"
+                      value={authForm.confirmPassword}
+                      onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
+                      minLength={8}
+                      maxLength={128}
+                      autoComplete="new-password"
+                      disabled={authBusy}
+                    />
+                  )}
+                </>
+              )}
+              {authMode === "login" && (
+                <div className="d-flex justify-content-end">
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm p-0 text-decoration-none"
+                    onClick={() => { setAuthMode("reset"); setAuthError(""); setAuthSuccess(""); setOtpStep(false); setAuthFormLoadedAt(Date.now()); }}
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+              )}
+              {authMode === "reset" && (
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm p-0 text-decoration-none"
+                    onClick={() => { setAuthMode("login"); setAuthError(""); setAuthSuccess(""); setOtpStep(false); setAuthFormLoadedAt(Date.now()); }}
+                  >
+                    ← Back to Sign In
+                  </button>
+                </div>
+              )}
             </>
           )}
+          <TurnstileWidget onVerify={setTurnstileToken} resetKey={turnstileResetKey} />
           <Button type="submit" variant="primary" disabled={authBusy}>
             {authBusy ? <Spinner animation="border" size="sm" className="me-2" /> : <FiLock className="me-2" />}
             {authBusy
-              ? otpStep
+              ? authMode === "reset"
+                ? otpStep
+                  ? "Resetting Password…"
+                  : "Sending Reset Code…"
+                : otpStep
                 ? "Verifying OTP…"
                 : "Sending OTP…"
+              : authMode === "reset"
+              ? otpStep
+                ? "Reset Password"
+                : "Send Reset Code"
               : otpStep
               ? "Verify OTP & Open Chat"
               : authMode === "register"
