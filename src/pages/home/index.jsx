@@ -7,7 +7,6 @@ import {
   meta,
   dataabout,
   worktimeline,
-  skills,
   skillGroups,
   services,
   products,
@@ -68,9 +67,6 @@ export const Home = () => {
       setDownloadingResume(false);
     }
   };
-
-  // Skills filter state
-  const [activeSkillCategory, setActiveSkillCategory] = useState("All");
 
   // Contact & Ticket Form State
   const [activeContactTab, setActiveContactTab] = useState("contact"); // "contact" | "ticket"
@@ -534,24 +530,9 @@ export const Home = () => {
               </p>
             </div>
 
-            {/* Category Filter Tabs */}
-            <div className="skills-filter-tabs mb-4">
-              {["All", ...Object.keys(skillGroups)].map((cat) => (
-                <button
-                  key={cat}
-                  className={`skill-tab-btn ${activeSkillCategory === cat ? "active" : ""}`}
-                  onClick={() => setActiveSkillCategory(cat)}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
             {/* Categorized Skill Cards */}
             <Row className="g-4">
-              {Object.entries(skillGroups)
-                .filter(([cat]) => activeSkillCategory === "All" || activeSkillCategory === cat)
-                .map(([category, items], i) => (
+              {Object.entries(skillGroups).map(([category, items], i) => (
                   <Col md="6" lg="4" key={i}>
                     <div className="skill-group-card h-100">
                       <div className="d-flex align-items-center gap-2 mb-3">
@@ -569,26 +550,6 @@ export const Home = () => {
                   </Col>
                 ))}
             </Row>
-
-            {/* Proficiency Bars */}
-            <div className="proficiency-bars-block mt-5 content-card">
-              <h4 className="mb-4">Core Proficiency Gauge</h4>
-              <Row className="g-4">
-                {skills.slice(0, 8).map((s, idx) => (
-                  <Col md="6" key={idx}>
-                    <div className="skill-gauge-item">
-                      <div className="d-flex justify-content-between mb-1">
-                        <span className="fw-semibold">{s.name}</span>
-                        <span className="text-primary">{s.value}%</span>
-                      </div>
-                      <div className="gauge-track">
-                        <div className="gauge-fill" style={{ width: `${s.value}%` }}></div>
-                      </div>
-                    </div>
-                  </Col>
-                ))}
-              </Row>
-            </div>
           </Container>
         </section>
 
