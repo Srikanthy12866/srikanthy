@@ -388,3 +388,20 @@ export function validateChatDraft(rawText) {
     disallowMarkup: true,
   });
 }
+
+/**
+ * Validates a 6-digit numeric Email OTP code.
+ */
+export function validateOtpCode(rawOtp) {
+  if (!isString(rawOtp)) {
+    return { valid: false, value: "", error: "Please enter the 6-digit verification code." };
+  }
+  if (CONTROL_CHARS_SINGLE_LINE.test(rawOtp) || BIDI_OR_INVISIBLE_SPOOF.test(rawOtp)) {
+    return { valid: false, value: "", error: "Verification code contains invalid characters." };
+  }
+  const cleaned = rawOtp.trim();
+  if (!/^\d{6}$/.test(cleaned)) {
+    return { valid: false, value: "", error: "Verification code must be exactly 6 digits." };
+  }
+  return { valid: true, value: cleaned, error: "" };
+}

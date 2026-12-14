@@ -438,7 +438,7 @@ describe("Functionality 7 — Downloads, HTTP Resilience, Loaders, Popups & UI S
       "src/pages/contact/index.jsx",
       [
         "show={showLoginModal}",
-        "onHide={() => !authSubmitting && setShowLoginModal(false)}",
+        "if (!authSubmitting)",
         'backdrop={authSubmitting ? "static" : true}',
         "keyboard={!authSubmitting}",
         "closeButton={!authSubmitting}",

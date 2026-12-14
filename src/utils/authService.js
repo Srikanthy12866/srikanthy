@@ -6,7 +6,7 @@
  * - Automatic session validation and 401 retry via authorizedFetch()
  */
 
-import { validateEmail, validateName, validatePassword, validateMessageBody } from "./validation.js";
+import { validateEmail, validateName, validatePassword, validateMessageBody, validateOtpCode } from "./validation.js";
 import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "./httpClient.js";
 
 const AUTH_BASE_URL =
@@ -331,6 +331,151 @@ export const authService = {
       createdAt: data.createdAt || null,
     };
 
+    writeState({ token, refreshToken, user });
+    return this.getSession();
+  },
+
+  async requestLoginOtp(email, password, website = "") {
+    if (typeof website === "string" && website.trim() !== "") {
+      throw new Error("Automated request rejected.");
+    }
+    const emailCheck = validateEmail(email, "Email address");
+    if (!emailCheck.valid) throw new Error(emailCheck.error);
+    const passCheck = validatePassword(password, { isRegister: false });
+    if (!passCheck.valid) throw new Error(passCheck.error);
+
+    const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/otp/login/request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ email: emailCheck.value, password, website: "" }),
+    });
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      throw new Error(extractApiErrorMessage(data, "Invalid email or password.", res.status));
+    }
+    // Admin accounts authenticate directly without OTP
+    if (data.otpRequired === false && data.auth) {
+      const auth = data.auth;
+      const token = typeof (auth.token || auth.accessToken) === "string" ? (auth.token || auth.accessToken).trim() : "";
+      const claims = decodeJwtPayload(token);
+      if (!token || !claims || isTokenExpired(claims)) {
+        throw new Error("Invalid or expired authentication token received from server.");
+      }
+      const refreshToken = typeof auth.refreshToken === "string" ? auth.refreshToken.trim() : "";
+      const user = {
+        id: auth.userId ?? auth.id ?? null,
+        name: auth.name || emailCheck.value,
+        email: auth.email || emailCheck.value,
+        role: (auth.role || "ADMIN").toUpperCase(),
+        roles: auth.roles,
+        assetAccess: auth.assetAccess || auth.permissions,
+        createdAt: auth.createdAt || null,
+      };
+      writeState({ token, refreshToken, user });
+      return { otpRequired: false, session: this.getSession() };
+    }
+    return {
+      otpRequired: true,
+      email: data.email || emailCheck.value,
+      expiresInSeconds: Number(data.expiresInSeconds || 300),
+      resendAfterSeconds: Number(data.resendAfterSeconds || 60),
+      message: data.message || `A 6-digit verification code has been sent to ${emailCheck.value}.`,
+    };
+  },
+
+  async verifyLoginOtp(email, otp) {
+    const emailCheck = validateEmail(email, "Email address");
+    if (!emailCheck.valid) throw new Error(emailCheck.error);
+    const otpCheck = validateOtpCode(otp);
+    if (!otpCheck.valid) throw new Error(otpCheck.error);
+
+    const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/otp/login/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ email: emailCheck.value, otp: otpCheck.value }),
+    });
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      throw new Error(extractApiErrorMessage(data, "Invalid or expired verification code.", res.status));
+    }
+    const token = typeof (data.token || data.accessToken) === "string" ? (data.token || data.accessToken).trim() : "";
+    const claims = decodeJwtPayload(token);
+    if (!token || !claims || isTokenExpired(claims)) {
+      throw new Error("Invalid or expired authentication token received from server.");
+    }
+    const refreshToken = typeof data.refreshToken === "string" ? data.refreshToken.trim() : "";
+    const user = {
+      id: data.userId ?? data.id ?? null,
+      name: data.name || emailCheck.value,
+      email: data.email || emailCheck.value,
+      role: (data.role || "CLIENT").toUpperCase(),
+      roles: data.roles,
+      assetAccess: data.assetAccess || data.permissions,
+      createdAt: data.createdAt || null,
+    };
+    writeState({ token, refreshToken, user });
+    return this.getSession();
+  },
+
+  async requestRegisterOtp(name, email, password, website = "") {
+    if (typeof website === "string" && website.trim() !== "") {
+      throw new Error("Automated request rejected.");
+    }
+    const nameCheck = validateName(name, "Full name");
+    if (!nameCheck.valid) throw new Error(nameCheck.error);
+    const emailCheck = validateEmail(email, "Email address");
+    if (!emailCheck.valid) throw new Error(emailCheck.error);
+    const passCheck = validatePassword(password, { isRegister: true });
+    if (!passCheck.valid) throw new Error(passCheck.error);
+
+    const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/otp/register/request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ name: nameCheck.value, email: emailCheck.value, password, website: "" }),
+    });
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      throw new Error(extractApiErrorMessage(data, "Registration failed. Please check your details.", res.status));
+    }
+    return {
+      otpRequired: true,
+      email: data.email || emailCheck.value,
+      expiresInSeconds: Number(data.expiresInSeconds || 300),
+      resendAfterSeconds: Number(data.resendAfterSeconds || 60),
+      message: data.message || `A 6-digit verification code has been sent to ${emailCheck.value}.`,
+    };
+  },
+
+  async verifyRegisterOtp(email, otp) {
+    const emailCheck = validateEmail(email, "Email address");
+    if (!emailCheck.valid) throw new Error(emailCheck.error);
+    const otpCheck = validateOtpCode(otp);
+    if (!otpCheck.valid) throw new Error(otpCheck.error);
+
+    const res = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/otp/register/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ email: emailCheck.value, otp: otpCheck.value }),
+    });
+    const data = await parseJsonSafely(res);
+    if (!res.ok) {
+      throw new Error(extractApiErrorMessage(data, "Invalid or expired verification code.", res.status));
+    }
+    const token = typeof (data.token || data.accessToken) === "string" ? (data.token || data.accessToken).trim() : "";
+    const claims = decodeJwtPayload(token);
+    if (!token || !claims || isTokenExpired(claims)) {
+      throw new Error("Invalid or expired authentication token received from server.");
+    }
+    const refreshToken = typeof data.refreshToken === "string" ? data.refreshToken.trim() : "";
+    const user = {
+      id: data.userId ?? data.id ?? null,
+      name: data.name || emailCheck.value,
+      email: data.email || emailCheck.value,
+      role: (data.role || "CLIENT").toUpperCase(),
+      roles: data.roles,
+      assetAccess: data.assetAccess || data.permissions,
+      createdAt: data.createdAt || null,
+    };
     writeState({ token, refreshToken, user });
     return this.getSession();
   },

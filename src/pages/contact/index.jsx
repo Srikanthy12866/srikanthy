@@ -12,6 +12,7 @@ import {
   validateMessageBody,
   validateIpDetails,
   validateLocationInfo,
+  validateOtpCode,
 } from "../../utils/validation";
 import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
 import { HighlightedTickets } from "../../components/HighlightedTickets/HighlightedTickets";
@@ -119,12 +120,22 @@ export const ContactUs = () => {
   const [versionDrafts, setVersionDrafts] = useState({});
   const [highlightRefreshKey, setHighlightRefreshKey] = useState(0);
 
-  // Login / Register Modal State
+  // Login / Register Modal State (with 2-Step Email OTP + Anti-Bot Honeypot)
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [authMode, setAuthMode] = useState("login"); // "login" | "register"
-  const [authForm, setAuthForm] = useState({ name: "", email: "", password: "", confirmPassword: "" });
+  const [authForm, setAuthForm] = useState({ name: "", email: "", password: "", confirmPassword: "", website: "" });
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpInfo, setOtpInfo] = useState("");
+  const [otpCooldown, setOtpCooldown] = useState(0);
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [loginError, setLoginError] = useState("");
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return undefined;
+    const t = setTimeout(() => setOtpCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
 
   // Grievance State (User filing & viewing)
   const [grievanceData, setGrievanceData] = useState({
@@ -399,22 +410,67 @@ export const ContactUs = () => {
     }
   };
 
+  const resetAuthModalState = () => {
+    setOtpStep(false);
+    setOtpCode("");
+    setOtpInfo("");
+    setOtpCooldown(0);
+    setLoginError("");
+  };
+
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setLoginError("");
 
-    if (authMode === "register") {
-      const nameCheck = validateName(authForm.name, "Full name");
-      if (!nameCheck.valid) {
-        setLoginError(nameCheck.error);
-        return;
-      }
+    // Anti-bot honeypot check
+    if (authForm.website && authForm.website.trim() !== "") {
+      setLoginError("Automated request rejected.");
+      return;
     }
 
     const emailCheck = validateEmail(authForm.email, "Email address");
     if (!emailCheck.valid) {
       setLoginError(emailCheck.error);
       return;
+    }
+
+    // Step 2: Verify 6-digit OTP
+    if (otpStep) {
+      const otpCheck = validateOtpCode(otpCode);
+      if (!otpCheck.valid) {
+        setLoginError(otpCheck.error);
+        return;
+      }
+      setAuthSubmitting(true);
+      try {
+        const session =
+          authMode === "register"
+            ? await authService.verifyRegisterOtp(emailCheck.value, otpCheck.value)
+            : await authService.verifyLoginOtp(emailCheck.value, otpCheck.value);
+        setShowLoginModal(false);
+        setAuthForm({ name: "", email: "", password: "", confirmPassword: "", website: "" });
+        resetAuthModalState();
+        setAlert({
+          show: true,
+          variant: "success",
+          message: `Verified & signed in as ${session.user.name} (${session.user.email}).`,
+          ticketCode: null,
+        });
+      } catch (err) {
+        setLoginError(err.message || "Invalid or expired verification code.");
+      } finally {
+        setAuthSubmitting(false);
+      }
+      return;
+    }
+
+    // Step 1: Validate credentials and request OTP
+    if (authMode === "register") {
+      const nameCheck = validateName(authForm.name, "Full name");
+      if (!nameCheck.valid) {
+        setLoginError(nameCheck.error);
+        return;
+      }
     }
 
     const passCheck = validatePassword(authForm.password, {
@@ -428,23 +484,49 @@ export const ContactUs = () => {
 
     setAuthSubmitting(true);
     try {
-      const session =
+      const challenge =
         authMode === "register"
-          ? await authService.register(authForm.name.trim(), emailCheck.value, authForm.password)
-          : await authService.login(emailCheck.value, authForm.password);
+          ? await authService.requestRegisterOtp(authForm.name.trim(), emailCheck.value, authForm.password, authForm.website)
+          : await authService.requestLoginOtp(emailCheck.value, authForm.password, authForm.website);
 
-      setShowLoginModal(false);
-      setAuthForm({ name: "", email: "", password: "", confirmPassword: "" });
-      setAlert({
-        show: true,
-        variant: "success",
-        message: session.isAdmin
-          ? `Signed in as Administrator (${session.user.email}). Full ticket registry and status controls unlocked.`
-          : `Signed in as ${session.user.name} (${session.user.email}). You can now view all tickets you raised.`,
-        ticketCode: null,
-      });
+      if (!challenge.otpRequired && challenge.session) {
+        setShowLoginModal(false);
+        setAuthForm({ name: "", email: "", password: "", confirmPassword: "", website: "" });
+        resetAuthModalState();
+        setAlert({
+          show: true,
+          variant: "success",
+          message: `Signed in as Administrator (${challenge.session.user.email}).`,
+          ticketCode: null,
+        });
+        return;
+      }
+
+      setOtpStep(true);
+      setOtpCode("");
+      setOtpInfo(challenge.message);
+      setOtpCooldown(challenge.resendAfterSeconds || 60);
     } catch (err) {
       setLoginError(err.message || "Authentication failed. Please check your credentials.");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (otpCooldown > 0 || authSubmitting) return;
+    setLoginError("");
+    setAuthSubmitting(true);
+    try {
+      const emailCheck = validateEmail(authForm.email, "Email address");
+      const challenge =
+        authMode === "register"
+          ? await authService.requestRegisterOtp(authForm.name.trim(), emailCheck.value, authForm.password, authForm.website)
+          : await authService.requestLoginOtp(emailCheck.value, authForm.password, authForm.website);
+      setOtpInfo(challenge.message);
+      setOtpCooldown(challenge.resendAfterSeconds || 60);
+    } catch (err) {
+      setLoginError(err.message || "Unable to resend verification code.");
     } finally {
       setAuthSubmitting(false);
     }
@@ -2214,10 +2296,15 @@ ${proposalCheck.value}
           </Modal.Body>
         </Modal>
 
-        {/* Secure Account Sign In / Registration Modal */}
+        {/* Secure Account Sign In / Registration Modal (2-Step Email OTP for Normal Users) */}
         <Modal
           show={showLoginModal}
-          onHide={() => !authSubmitting && setShowLoginModal(false)}
+          onHide={() => {
+            if (!authSubmitting) {
+              setShowLoginModal(false);
+              resetAuthModalState();
+            }
+          }}
           backdrop={authSubmitting ? "static" : true}
           keyboard={!authSubmitting}
           centered
@@ -2225,120 +2312,193 @@ ${proposalCheck.value}
           <Modal.Header closeButton={!authSubmitting}>
             <Modal.Title className="fs-5 d-flex align-items-center gap-2">
               <FiLock className="text-primary" />{" "}
-              {authMode === "login" ? "Sign In to Go-Seek Account" : "Create Go-Seek Account"}
+              {otpStep
+                ? "Verify Email OTP"
+                : authMode === "login"
+                ? "Sign In to Go-Seek Account"
+                : "Create Go-Seek Account"}
             </Modal.Title>
           </Modal.Header>
           <Modal.Body>
-            <div className="btn-group w-100 mb-3" role="group">
-              <button
-                type="button"
-                className={`btn btn-sm ${authMode === "login" ? "btn-primary" : "btn-outline-secondary"}`}
-                disabled={authSubmitting}
-                onClick={() => {
-                  setAuthMode("login");
-                  setLoginError("");
-                }}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${authMode === "register" ? "btn-primary" : "btn-outline-secondary"}`}
-                disabled={authSubmitting}
-                onClick={() => {
-                  setAuthMode("register");
-                  setLoginError("");
-                }}
-              >
-                Register
-              </button>
-            </div>
+            {!otpStep && (
+              <div className="btn-group w-100 mb-3" role="group">
+                <button
+                  type="button"
+                  className={`btn btn-sm ${authMode === "login" ? "btn-primary" : "btn-outline-secondary"}`}
+                  disabled={authSubmitting}
+                  onClick={() => {
+                    setAuthMode("login");
+                    resetAuthModalState();
+                  }}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${authMode === "register" ? "btn-primary" : "btn-outline-secondary"}`}
+                  disabled={authSubmitting}
+                  onClick={() => {
+                    setAuthMode("register");
+                    resetAuthModalState();
+                  }}
+                >
+                  Register
+                </button>
+              </div>
+            )}
 
             <p className="text-muted small mb-3">
-              {authMode === "login"
-                ? "Sign in with your account to view and track the tickets you raised."
-                : "Register a standard user account to raise and track tickets across Go-Seek and the Portfolio."}
+              {otpStep
+                ? "Enter the 6-digit verification code sent to your email address to complete sign-in."
+                : authMode === "login"
+                ? "Sign in with your email and password. Normal users verify login via a 6-digit email OTP."
+                : "Register a user account. We will email a 6-digit OTP to verify your address before activating your account."}
             </p>
 
+            {otpStep && otpInfo && <Alert variant="info" className="py-2 small">{otpInfo}</Alert>}
             {loginError && <Alert variant="danger" className="py-2 small">{loginError}</Alert>}
 
             <form onSubmit={handleAuthSubmit}>
-              {authMode === "register" && (
+              {/* Hidden anti-bot honeypot field */}
+              <div style={{ position: "absolute", left: "-9999px", opacity: 0 }} aria-hidden="true">
+                <input
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={authForm.website}
+                  onChange={(e) => setAuthForm({ ...authForm, website: e.target.value })}
+                />
+              </div>
+
+              {otpStep ? (
                 <div className="mb-3">
-                  <label className="form-label small text-muted">Full Name *</label>
+                  <label className="form-label small text-muted">6-Digit Verification Code (OTP) *</label>
                   <input
                     type="text"
-                    className="form-control form-control-sm"
-                    placeholder="Your full name"
-                    maxLength={100}
-                    autoComplete="name"
-                    value={authForm.name}
-                    onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+                    inputMode="numeric"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                    className="form-control form-control-sm text-center fw-bold fs-5"
+                    style={{ letterSpacing: "0.35em" }}
+                    placeholder="000000"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                     disabled={authSubmitting}
                     required
                   />
+                  <div className="d-flex justify-content-between align-items-center mt-2">
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 text-decoration-none"
+                      disabled={authSubmitting}
+                      onClick={() => resetAuthModalState()}
+                    >
+                      Change email / back
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 text-decoration-none"
+                      disabled={authSubmitting || otpCooldown > 0}
+                      onClick={handleResendOtp}
+                    >
+                      {otpCooldown > 0 ? `Resend OTP in ${otpCooldown}s` : "Resend OTP"}
+                    </button>
+                  </div>
                 </div>
-              )}
+              ) : (
+                <>
+                  {authMode === "register" && (
+                    <div className="mb-3">
+                      <label className="form-label small text-muted">Full Name *</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="Your full name"
+                        maxLength={100}
+                        autoComplete="name"
+                        value={authForm.name}
+                        onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+                        disabled={authSubmitting}
+                        required
+                      />
+                    </div>
+                  )}
 
-              <div className="mb-3">
-                <label className="form-label small text-muted">Email Address *</label>
-                <input
-                  type="email"
-                  className="form-control form-control-sm"
-                  placeholder="you@example.com"
-                  maxLength={254}
-                  autoComplete="email"
-                  value={authForm.email}
-                  onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
-                  disabled={authSubmitting}
-                  required
-                />
-              </div>
+                  <div className="mb-3">
+                    <label className="form-label small text-muted">Email Address *</label>
+                    <input
+                      type="email"
+                      className="form-control form-control-sm"
+                      placeholder="you@example.com"
+                      maxLength={254}
+                      autoComplete="email"
+                      value={authForm.email}
+                      onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                      disabled={authSubmitting}
+                      required
+                    />
+                  </div>
 
-              <div className="mb-3">
-                <label className="form-label small text-muted">Password *</label>
-                <input
-                  type="password"
-                  className="form-control form-control-sm"
-                  placeholder={authMode === "register" ? "Minimum 8 characters" : "••••••••"}
-                  maxLength={128}
-                  autoComplete={authMode === "register" ? "new-password" : "current-password"}
-                  value={authForm.password}
-                  onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
-                  minLength={authMode === "register" ? 8 : undefined}
-                  disabled={authSubmitting}
-                  required
-                />
-              </div>
+                  <div className="mb-3">
+                    <label className="form-label small text-muted">Password *</label>
+                    <input
+                      type="password"
+                      className="form-control form-control-sm"
+                      placeholder={authMode === "register" ? "Minimum 8 characters" : "••••••••"}
+                      maxLength={128}
+                      autoComplete={authMode === "register" ? "new-password" : "current-password"}
+                      value={authForm.password}
+                      onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                      minLength={authMode === "register" ? 8 : undefined}
+                      disabled={authSubmitting}
+                      required
+                    />
+                  </div>
 
-              {authMode === "register" && (
-                <div className="mb-3">
-                  <label className="form-label small text-muted">Confirm Password *</label>
-                  <input
-                    type="password"
-                    className="form-control form-control-sm"
-                    placeholder="Re-enter your password"
-                    maxLength={128}
-                    autoComplete="new-password"
-                    value={authForm.confirmPassword}
-                    onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
-                    disabled={authSubmitting}
-                    required
-                  />
-                </div>
+                  {authMode === "register" && (
+                    <div className="mb-3">
+                      <label className="form-label small text-muted">Confirm Password *</label>
+                      <input
+                        type="password"
+                        className="form-control form-control-sm"
+                        placeholder="Re-enter your password"
+                        maxLength={128}
+                        autoComplete="new-password"
+                        value={authForm.confirmPassword}
+                        onChange={(e) => setAuthForm({ ...authForm, confirmPassword: e.target.value })}
+                        disabled={authSubmitting}
+                        required
+                      />
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="d-flex justify-content-end gap-2 mt-4">
-                <Button variant="secondary" size="sm" onClick={() => setShowLoginModal(false)} disabled={authSubmitting}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setShowLoginModal(false);
+                    resetAuthModalState();
+                  }}
+                  disabled={authSubmitting}
+                >
                   Cancel
                 </Button>
                 <Button variant="primary" size="sm" type="submit" disabled={authSubmitting}>
                   {authSubmitting && <Spinner animation="border" size="sm" className="me-2" />}
                   {authSubmitting
-                    ? "Authenticating…"
+                    ? otpStep
+                      ? "Verifying OTP…"
+                      : "Sending OTP…"
+                    : otpStep
+                    ? "Verify & Continue"
                     : authMode === "login"
-                    ? "Sign In"
-                    : "Create Account"}
+                    ? "Send Login OTP"
+                    : "Send Registration OTP"}
                 </Button>
               </div>
             </form>

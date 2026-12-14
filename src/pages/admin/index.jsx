@@ -50,9 +50,10 @@ export const AdminDashboard = () => {
   const [session, setSession] = useState(() => authService.getSession());
   const [activeTab, setActiveTab] = useState("overview"); // overview | tickets | users | contacts | access
 
-  // Admin Login Form
+  // Admin Login Form (with anti-bot honeypot)
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [loginHoneypot, setLoginHoneypot] = useState("");
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [loginError, setLoginError] = useState("");
 
@@ -179,6 +180,10 @@ export const AdminDashboard = () => {
   const handleAdminLogin = async (e) => {
     e.preventDefault();
     setLoginError("");
+    if (loginHoneypot.trim() !== "") {
+      setLoginError("Automated request rejected.");
+      return;
+    }
     const emailCheck = validateEmail(loginEmail, "Administrator email");
     if (!emailCheck.valid) {
       setLoginError(emailCheck.error);
@@ -596,6 +601,16 @@ export const AdminDashboard = () => {
                 )}
 
                 <form onSubmit={handleAdminLogin} className="d-flex flex-column gap-3">
+                  <div style={{ position: "absolute", left: "-9999px", opacity: 0 }} aria-hidden="true">
+                    <input
+                      type="text"
+                      name="website"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={loginHoneypot}
+                      onChange={(e) => setLoginHoneypot(e.target.value)}
+                    />
+                  </div>
                   <div>
                     <label htmlFor="admin-email" className="form-label small fw-semibold">
                       Administrator Email

@@ -19,6 +19,7 @@ import {
   validatePassword,
   validateName,
   validateChatDraft,
+  validateOtpCode,
 } from "../../utils/validation";
 import { safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
 import "./style.css";
@@ -45,11 +46,21 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     else if (!canUseAdminChat && canUseClientChat) setChatViewMode("client");
   }, [canUseAdminChat, canUseClientChat]);
 
-  // Sign-in form when unauthenticated
+  // Sign-in form when unauthenticated (2-Step Email OTP for normal users + anti-bot honeypot)
   const [authMode, setAuthMode] = useState("login");
-  const [authForm, setAuthForm] = useState({ name: "", email: "", password: "" });
+  const [authForm, setAuthForm] = useState({ name: "", email: "", password: "", website: "" });
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpInfo, setOtpInfo] = useState("");
+  const [otpCooldown, setOtpCooldown] = useState(0);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return undefined;
+    const t = setTimeout(() => setOtpCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
 
   // Chat state
   const [threads, setThreads] = useState([]);
@@ -359,17 +370,48 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setAuthError("");
+    if (authForm.website && authForm.website.trim() !== "") {
+      setAuthError("Automated request rejected.");
+      return;
+    }
+
+    const emailCheck = validateEmail(authForm.email, "Email address");
+    if (!emailCheck.valid) {
+      setAuthError(emailCheck.error);
+      return;
+    }
+
+    if (otpStep) {
+      const otpCheck = validateOtpCode(otpCode);
+      if (!otpCheck.valid) {
+        setAuthError(otpCheck.error);
+        return;
+      }
+      setAuthBusy(true);
+      try {
+        if (authMode === "register") {
+          await authService.verifyRegisterOtp(emailCheck.value, otpCheck.value);
+        } else {
+          await authService.verifyLoginOtp(emailCheck.value, otpCheck.value);
+        }
+        setAuthForm({ name: "", email: "", password: "", website: "" });
+        setOtpStep(false);
+        setOtpCode("");
+        setOtpInfo("");
+      } catch (err) {
+        setAuthError(err.message || "Invalid or expired verification code.");
+      } finally {
+        setAuthBusy(false);
+      }
+      return;
+    }
+
     if (authMode === "register") {
       const nameCheck = validateName(authForm.name, "Full name");
       if (!nameCheck.valid) {
         setAuthError(nameCheck.error);
         return;
       }
-    }
-    const emailCheck = validateEmail(authForm.email, "Email address");
-    if (!emailCheck.valid) {
-      setAuthError(emailCheck.error);
-      return;
     }
     const passCheck = validatePassword(authForm.password, { isRegister: authMode === "register" });
     if (!passCheck.valid) {
@@ -379,12 +421,18 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
 
     setAuthBusy(true);
     try {
-      if (authMode === "register") {
-        await authService.register(authForm.name.trim(), emailCheck.value, authForm.password);
-      } else {
-        await authService.login(emailCheck.value, authForm.password);
+      const challenge =
+        authMode === "register"
+          ? await authService.requestRegisterOtp(authForm.name.trim(), emailCheck.value, authForm.password, authForm.website)
+          : await authService.requestLoginOtp(emailCheck.value, authForm.password, authForm.website);
+      if (!challenge.otpRequired && challenge.session) {
+        setAuthForm({ name: "", email: "", password: "", website: "" });
+        return;
       }
-      setAuthForm({ name: "", email: "", password: "" });
+      setOtpStep(true);
+      setOtpCode("");
+      setOtpInfo(challenge.message);
+      setOtpCooldown(challenge.resendAfterSeconds || 60);
     } catch (err) {
       setAuthError(err.message || "Authentication failed.");
     } finally {
@@ -403,62 +451,112 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
           Sign in with your account to send messages and stay connected directly.
         </p>
 
-        <div className="btn-group w-100 mb-3">
-          <button
-            type="button"
-            className={`btn btn-sm ${authMode === "login" ? "btn-primary" : "btn-outline-secondary"}`}
-            onClick={() => { setAuthMode("login"); setAuthError(""); }}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${authMode === "register" ? "btn-primary" : "btn-outline-secondary"}`}
-            onClick={() => { setAuthMode("register"); setAuthError(""); }}
-          >
-            Register User Account
-          </button>
-        </div>
+        {!otpStep && (
+          <div className="btn-group w-100 mb-3">
+            <button
+              type="button"
+              className={`btn btn-sm ${authMode === "login" ? "btn-primary" : "btn-outline-secondary"}`}
+              onClick={() => { setAuthMode("login"); setAuthError(""); setOtpStep(false); }}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${authMode === "register" ? "btn-primary" : "btn-outline-secondary"}`}
+              onClick={() => { setAuthMode("register"); setAuthError(""); setOtpStep(false); }}
+            >
+              Register User Account
+            </button>
+          </div>
+        )}
 
+        {otpStep && otpInfo && <Alert variant="info" className="small py-2">{otpInfo}</Alert>}
         {authError && <Alert variant="danger" className="small py-2">{authError}</Alert>}
 
         <form onSubmit={handleAuthSubmit} className="d-flex flex-column gap-3">
-          {authMode === "register" && (
+          <div style={{ position: "absolute", left: "-9999px", opacity: 0 }} aria-hidden="true">
             <input
               type="text"
-              className="form-control"
-              placeholder="Full Name"
-              value={authForm.name}
-              onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
-              maxLength={100}
-              autoComplete="name"
-              required
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              value={authForm.website}
+              onChange={(e) => setAuthForm({ ...authForm, website: e.target.value })}
             />
+          </div>
+          {otpStep ? (
+            <>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="\d{6}"
+                maxLength={6}
+                autoComplete="one-time-code"
+                className="form-control text-center fw-bold fs-5"
+                style={{ letterSpacing: "0.35em" }}
+                placeholder="Enter 6-digit OTP"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                disabled={authBusy}
+                required
+              />
+              <div className="d-flex justify-content-between small">
+                <button type="button" className="btn btn-link btn-sm p-0 text-decoration-none" onClick={() => { setOtpStep(false); setAuthError(""); }}>
+                  Back
+                </button>
+                <span className="text-muted">
+                  {otpCooldown > 0 ? `Resend available in ${otpCooldown}s` : "Check your email inbox"}
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              {authMode === "register" && (
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Full Name"
+                  value={authForm.name}
+                  onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })}
+                  maxLength={100}
+                  autoComplete="name"
+                  required
+                />
+              )}
+              <input
+                type="email"
+                className="form-control"
+                placeholder="Email address"
+                value={authForm.email}
+                onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                maxLength={254}
+                autoComplete="email"
+                required
+              />
+              <input
+                type="password"
+                className="form-control"
+                placeholder="Password"
+                value={authForm.password}
+                onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                minLength={authMode === "register" ? 8 : undefined}
+                maxLength={128}
+                autoComplete={authMode === "register" ? "new-password" : "current-password"}
+                required
+              />
+            </>
           )}
-          <input
-            type="email"
-            className="form-control"
-            placeholder="Email address"
-            value={authForm.email}
-            onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
-            maxLength={254}
-            autoComplete="email"
-            required
-          />
-          <input
-            type="password"
-            className="form-control"
-            placeholder="Password"
-            value={authForm.password}
-            onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
-            minLength={authMode === "register" ? 8 : undefined}
-            maxLength={128}
-            autoComplete={authMode === "register" ? "new-password" : "current-password"}
-            required
-          />
           <Button type="submit" variant="primary" disabled={authBusy}>
             {authBusy ? <Spinner animation="border" size="sm" className="me-2" /> : <FiLock className="me-2" />}
-            {authBusy ? "Authenticating…" : authMode === "register" ? "Create Account & Open Chat" : "Sign In & Open Chat"}
+            {authBusy
+              ? otpStep
+                ? "Verifying OTP…"
+                : "Sending OTP…"
+              : otpStep
+              ? "Verify OTP & Open Chat"
+              : authMode === "register"
+              ? "Send Registration OTP"
+              : "Sign In & Open Chat"}
           </Button>
         </form>
       </div>
