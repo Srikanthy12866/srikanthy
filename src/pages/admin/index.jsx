@@ -1328,7 +1328,17 @@ export const AdminDashboard = () => {
                       <div key={app.name} className="app-status-card">
                         <div className="d-flex justify-content-between align-items-center mb-1">
                           <strong>{app.name}</strong>
-                          <Badge bg={app.status === "DOWN" ? "danger" : "success"}>{app.status}</Badge>
+                          <Badge
+                            bg={
+                              app.status === "DOWN"
+                                ? "danger"
+                                : app.status === "DEGRADED" || app.status === "UNKNOWN"
+                                  ? "warning"
+                                  : "success"
+                            }
+                          >
+                            {app.status}
+                          </Badge>
                         </div>
                         <div className="small text-muted mb-2">{app.type}</div>
                         <div className="small">

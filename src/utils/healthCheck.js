@@ -1,11 +1,12 @@
 /**
  * Direct Microservice Health Check Utility
- * Calls both backend microservices (go-seek-backend and auth-service)
+ * Calls backend microservices (go-seek-backend, auth-service, and email-service)
  * to wake up Render containers and verify connectivity.
  */
 
 const GO_SEEK_BACKEND_HEALTH = `${import.meta.env.VITE_BACKEND_URL || "https://go-seek-backend.onrender.com"}/api/health`;
 const AUTH_SERVICE_HEALTH = `${import.meta.env.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com"}/api/health`;
+const EMAIL_SERVICE_HEALTH = `${import.meta.env.VITE_EMAIL_URL || "https://email-service-9yg3.onrender.com"}/api/health`;
 
 export async function pingMicroservices() {
   const ping = async (name, url) => {
@@ -30,9 +31,10 @@ export async function pingMicroservices() {
     }
   };
 
-  // Directly trigger health check APIs to both microservices in parallel
+  // Directly trigger health check APIs across all microservices in parallel
   return Promise.all([
     ping("go-seek-backend", GO_SEEK_BACKEND_HEALTH),
     ping("auth-service", AUTH_SERVICE_HEALTH),
+    ping("email-service", EMAIL_SERVICE_HEALTH),
   ]);
 }
