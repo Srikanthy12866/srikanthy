@@ -23,3 +23,35 @@ This opens a browser window; log into LinkedIn, then it saves a storage state fi
 Notes:
 - Set `HEADFUL=1` if LinkedIn blocks headless mode.
 - Set `SKIP_LINKEDIN_SCRAPE=1` to skip scraping (useful for CI).
+
+---
+
+### Roadmap & Phased Implementation Plan
+
+#### Phase 1 — Portfolio Discovery & User Experience
+- Searchable portfolio and product catalog
+- Product categories and filters
+- Project case-study pages
+- User bookmarks and favorites
+- Profile activity timeline
+- Resume customization and downloads
+
+#### Phase 2 — Ticketing, Grievances & Real-Time Chat
+- Ticket attachments
+- Ticket comments and history
+- Ticket assignment and priority controls
+- Grievance status tracking
+- Real-time chat typing indicators
+- Chat read receipts
+- Chat file sharing
+
+#### Phase 3 — Notifications, Admin Operations & Analytics
+- Notification center
+- Email notification preferences
+- Admin bulk actions
+- Content moderation queue
+- Analytics dashboard
+
+#### Phase 4 — Offline Resilience & Localization
+- PWA and offline support
+- Multilingual content management
