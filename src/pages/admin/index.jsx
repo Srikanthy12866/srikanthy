@@ -1161,13 +1161,13 @@ export const AdminDashboard = () => {
 
   return (
     <HelmetProvider>
-      <Container fluid className="admin-portal-container px-3 px-md-5 py-4 mt-2">
+      <Container fluid className="admin-portal-container px-3 px-md-4 py-2 mt-1">
         <Helmet>
           <title>{`${sectionMeta.title} | ${meta.title}`}</title>
         </Helmet>
 
         {/* Focused Page Header for the Active Segregated Menu */}
-        <div className="admin-topbar d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div className="admin-topbar d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
           <div>
             <h1 className="h3 fw-bold mb-1">{sectionMeta.title}</h1>
             <p className="text-muted small mb-0">{sectionMeta.subtitle}</p>
@@ -1201,7 +1201,7 @@ export const AdminDashboard = () => {
         {activeTab === "overview" && (
           <>
             {/* KPI Row */}
-            <Row className="g-3 mb-4">
+            <Row className="g-3 mb-3">
               <Col sm={6} lg={3}>
                 <div className="admin-kpi-card">
                   <div className="kpi-label">Total Tickets</div>
@@ -1238,14 +1238,14 @@ export const AdminDashboard = () => {
               </Col>
             </Row>
 
-            <Row className="g-4 mb-4">
+            <Row className="g-3 mb-3">
               {/* 7-Day Activity Chart */}
               <Col lg={6}>
                 <div className="admin-panel h-100">
                   <h5 className="admin-panel-title">
                     <FiActivity /> Ticket Volume (Last 7 Days)
                   </h5>
-                  <div className="admin-bar-chart mt-3">
+                  <div className="admin-bar-chart mt-2">
                     {(breakdowns.last7Days || []).map((day) => {
                       const pct = Math.round(((day.count || 0) / maxDailyCount) * 100);
                       return (
@@ -1317,13 +1317,13 @@ export const AdminDashboard = () => {
             </Row>
 
             {/* Applications & Services Health */}
-            <Row className="g-4">
+            <Row className="g-3">
               <Col lg={7}>
                 <div className="admin-panel h-100">
                   <h5 className="admin-panel-title">
                     <FiServer /> Connected Applications &amp; Services
                   </h5>
-                  <div className="app-cards-grid mt-3">
+                  <div className="app-cards-grid mt-2">
                     {applications.map((app) => (
                       <div key={app.name} className="app-status-card">
                         <div className="d-flex justify-content-between align-items-center mb-1">
@@ -1355,7 +1355,7 @@ export const AdminDashboard = () => {
                   <h5 className="admin-panel-title">
                     <FiMail /> Notification &amp; Service Health
                   </h5>
-                  <div className="admin-kv-list mt-3">
+                  <div className="admin-kv-list mt-2">
                     <div className="kv-row">
                       <span>Data Store</span>
                       <Badge bg="success">Connected</Badge>

@@ -1,6 +1,6 @@
 /**
  * Direct Microservice Health Check Utility
- * Calls backend microservices (go-seek-backend, auth-service, and email-service)
+ * Calls all backend microservices (go-seek-backend, auth-service, and email-service)
  * to wake up Render containers and verify connectivity.
  */
 

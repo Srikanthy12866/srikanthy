@@ -15,6 +15,7 @@ import {
   validateOtpCode,
 } from "../../utils/validation";
 import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
+import { pingMicroservices } from "../../utils/healthCheck";
 import { HighlightedTickets } from "../../components/HighlightedTickets/HighlightedTickets";
 import { TurnstileWidget } from "../../components/TurnstileWidget";
 import { PasswordField } from "../../components/PasswordField";
@@ -148,6 +149,7 @@ export const ContactUs = () => {
       setAuthFormLoadedAt(Date.now());
       setAuthTurnstileToken("");
       setAuthTurnstileResetKey((k) => k + 1);
+      pingMicroservices().catch(() => {});
     }
   }, [showLoginModal]);
 

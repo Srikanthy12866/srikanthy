@@ -266,7 +266,7 @@ export const authService = {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(payload),
-    });
+    }, 45000);
 
     const data = await parseJsonSafely(res);
     if (!res.ok) {
@@ -315,7 +315,7 @@ export const authService = {
         email: emailCheck.value,
         password,
       }),
-    });
+    }, 45000);
 
     const data = await parseJsonSafely(res);
     if (!res.ok) {
@@ -359,7 +359,7 @@ export const authService = {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(payload),
-    });
+    }, 45000);
     const data = await parseJsonSafely(res);
     if (!res.ok) {
       throw new Error(extractApiErrorMessage(data, "Invalid email or password.", res.status));
@@ -447,7 +447,7 @@ export const authService = {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(payload),
-    });
+    }, 45000);
     const data = await parseJsonSafely(res);
     if (!res.ok) {
       throw new Error(extractApiErrorMessage(data, "Registration failed. Please check your details.", res.status));
@@ -510,7 +510,7 @@ export const authService = {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(payload),
-    });
+    }, 45000);
     const data = await parseJsonSafely(res);
     if (!res.ok) {
       throw new Error(extractApiErrorMessage(data, "Unable to send password reset code.", res.status));
