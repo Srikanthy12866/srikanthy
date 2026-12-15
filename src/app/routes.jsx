@@ -10,6 +10,7 @@ const Suggestion = lazy(() => import("../pages/suggestion").then((m) => ({ defau
 const AdminDashboard = lazy(() => import("../pages/admin").then((m) => ({ default: m.AdminDashboard })));
 const ChatPage = lazy(() => import("../pages/chat").then((m) => ({ default: m.ChatPage })));
 const ProfilePage = lazy(() => import("../pages/profile").then((m) => ({ default: m.ProfilePage })));
+const DonatePage = lazy(() => import("../pages/donate").then((m) => ({ default: m.DonatePage })));
 
 function RouteFallback() {
   return (
@@ -42,6 +43,7 @@ function AppRoutes() {
           <Route path="/admin/:section" element={<AdminDashboard />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/donate" element={<DonatePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

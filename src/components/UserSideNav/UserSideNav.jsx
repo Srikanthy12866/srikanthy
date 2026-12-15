@@ -22,6 +22,7 @@ import {
   FiLayers,
   FiKey,
   FiMail,
+  FiHeart,
 } from "react-icons/fi";
 import { logotext } from "../../content_option";
 import Themetoggle from "../themetoggle";
@@ -156,6 +157,12 @@ export function UserSideNav({ session, unreadChat = 0 }) {
           to: "/admin/grievances",
           icon: FiFileText,
         },
+        {
+          key: "admin-donations",
+          label: "Donations",
+          to: "/admin/donations",
+          icon: FiHeart,
+        },
       ]
     : [
         {
@@ -199,6 +206,12 @@ export function UserSideNav({ session, unreadChat = 0 }) {
           to: "/contact?tab=grievance",
           tab: "grievance",
           icon: FiFileText,
+        },
+        {
+          key: "donate",
+          label: "Support / Donate",
+          to: "/donate",
+          icon: FiHeart,
         },
       ];
 

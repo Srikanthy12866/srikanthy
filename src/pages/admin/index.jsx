@@ -36,6 +36,7 @@ import {
   FiChevronLeft,
   FiChevronRight,
   FiChevronsRight,
+  FiHeart,
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
 import { authService, formatLastSeen, ADMIN_ASSET_CATALOG, CLIENT_ASSET_CATALOG } from "../../utils/authService";
@@ -67,6 +68,7 @@ const ADMIN_SECTION_META = {
   contacts: { title: "Contact Inquiries", subtitle: "Review, accept, or reject incoming messages and collaboration inquiries." },
   chat: { title: "Direct Chat", subtitle: "Communicate directly with users." },
   grievances: { title: "Grievances", subtitle: "Review filed grievances and dispatch official email resolutions." },
+  donations: { title: "Developer Donations (UPI)", subtitle: "Verify submitted UPI UTR references against your bank statement and issue donor receipts." },
 };
 
 export const AdminDashboard = () => {
@@ -74,7 +76,7 @@ export const AdminDashboard = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [session, setSession] = useState(() => authService.getSession());
-  const allowedTabs = ["overview", "tickets", "users", "contacts", "chat", "grievances"];
+  const allowedTabs = ["overview", "tickets", "users", "contacts", "chat", "grievances", "donations"];
   const routeSection = section || searchParams.get("tab") || "overview";
   const activeTab = allowedTabs.includes(routeSection) ? routeSection : "overview";
 
@@ -113,6 +115,9 @@ export const AdminDashboard = () => {
   const [grievances, setGrievances] = useState([]);
   const [grievanceReplyDrafts, setGrievanceReplyDrafts] = useState({});
   const [busyGrievanceId, setBusyGrievanceId] = useState(null);
+  const [donations, setDonations] = useState([]);
+  const [donationNoteDrafts, setDonationNoteDrafts] = useState({});
+  const [busyDonationId, setBusyDonationId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState({ show: false, variant: "info", message: "" });
 
@@ -198,12 +203,13 @@ export const AdminDashboard = () => {
       setBanner({ show: false, variant: "info", message: "" });
     }
     try {
-      const [dashRes, ticketsRes, contactsRes, authRes, grievancesRes] = await Promise.all([
+      const [dashRes, ticketsRes, contactsRes, authRes, grievancesRes, donationsRes] = await Promise.all([
         authService.authorizedFetch(contactConfig.adminDashboardEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.adminTicketsEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.apiEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.adminAuthOverviewEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.adminGrievancesEndpoint, { method: "GET" }),
+        authService.authorizedFetch(`${contactConfig.donationsEndpoint}/admin/all`, { method: "GET" }).catch(() => null),
       ]);
 
       if (dashRes.status === 401 || ticketsRes.status === 401) {
@@ -254,6 +260,10 @@ export const AdminDashboard = () => {
       if (grievancesRes && grievancesRes.ok) {
         const gList = await safeParseJson(grievancesRes);
         setGrievances(Array.isArray(gList) ? gList : Array.isArray(gList?.value) ? gList.value : []);
+      }
+      if (donationsRes && donationsRes.ok) {
+        const dList = await safeParseJson(donationsRes);
+        setDonations(Array.isArray(dList) ? dList : Array.isArray(dList?.value) ? dList.value : []);
       }
     } catch (err) {
       setBanner({
@@ -602,6 +612,38 @@ export const AdminDashboard = () => {
       setBanner({ show: true, variant: "danger", message: err.message || "Error removing inquiry." });
     } finally {
       setBusyContactId(null);
+    }
+  };
+
+  const handleVerifyDonation = async (donation, approved) => {
+    if (!donation?.id) return;
+    setBusyDonationId(donation.id);
+    try {
+      const note = (donationNoteDrafts[donation.id] || "").trim();
+      const res = await authService.authorizedFetch(
+        `${contactConfig.donationsEndpoint}/admin/${encodeURIComponent(String(donation.id))}/verify`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ approved, note }),
+        }
+      );
+      const data = await safeParseJson(res);
+      if (!res.ok) {
+        throw new Error(extractApiErrorMessage(data, "Failed to update donation status.", res.status));
+      }
+      setDonations((prev) => prev.map((d) => (d.id === donation.id ? data : d)));
+      setBanner({
+        show: true,
+        variant: approved ? "success" : "info",
+        message: approved
+          ? `Verified donation ${donation.donationCode} (₹${Number(donation.amountInr).toFixed(2)}) and emailed receipt to ${donation.donorEmail}.`
+          : `Marked donation ${donation.donationCode} as Rejected.`,
+      });
+    } catch (err) {
+      setBanner({ show: true, variant: "danger", message: err.message || "Error updating donation." });
+    } finally {
+      setBusyDonationId(null);
     }
   };
 
@@ -2270,6 +2312,94 @@ export const AdminDashboard = () => {
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ============================================================
+            TAB 7: DEVELOPER DONATIONS (DIRECT UPI VERIFICATION)
+        ============================================================ */}
+        {activeTab === "donations" && (
+          <div className="admin-panel">
+            <h5 className="admin-panel-title mb-3">
+              <FiHeart /> Direct UPI Donations ({donations.length})
+            </h5>
+            {donations.length === 0 ? (
+              <div className="text-center py-4 text-muted">No donations recorded yet.</div>
+            ) : (
+              <div className="d-flex flex-column gap-3">
+                {donations.map((d) => (
+                  <div key={d.id || d.donationCode} className="admin-ticket-item">
+                    <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                      <div className="d-flex align-items-center gap-2 flex-wrap">
+                        <span className="admin-code-pill">{d.donationCode}</span>
+                        <strong>₹{Number(d.amountInr).toFixed(2)} INR</strong>
+                        <Badge
+                          bg={
+                            d.status === "VERIFIED"
+                              ? "success"
+                              : d.status === "UTR_SUBMITTED"
+                              ? "warning"
+                              : d.status === "REJECTED"
+                              ? "danger"
+                              : "secondary"
+                          }
+                        >
+                          {d.status}
+                        </Badge>
+                      </div>
+                      <span className="small text-muted">{formatTimestamp(d.createdAt)}</span>
+                    </div>
+                    <div className="small text-muted mb-1">
+                      Donor: <strong>{d.donorName}</strong> ({d.donorEmail})
+                      {d.utrNumber && (
+                        <>
+                          {" "}· UTR: <code>{d.utrNumber}</code>
+                        </>
+                      )}
+                    </div>
+                    {d.message && <p className="small mb-2">“{d.message}”</p>}
+
+                    {d.status !== "VERIFIED" && d.status !== "REJECTED" && (
+                      <div className="d-flex flex-wrap align-items-center gap-2 pt-2 border-top">
+                        <input
+                          type="text"
+                          className="form-control form-control-sm flex-grow-1"
+                          style={{ maxWidth: "340px" }}
+                          placeholder="Verification note (optional)"
+                          maxLength={300}
+                          value={donationNoteDrafts[d.id] || ""}
+                          onChange={(e) =>
+                            setDonationNoteDrafts((prev) => ({ ...prev, [d.id]: e.target.value }))
+                          }
+                          disabled={busyDonationId === d.id}
+                        />
+                        <Button
+                          size="sm"
+                          variant="success"
+                          disabled={busyDonationId === d.id}
+                          onClick={() => handleVerifyDonation(d, true)}
+                        >
+                          {busyDonationId === d.id ? (
+                            <Spinner animation="border" size="sm" className="me-1" />
+                          ) : (
+                            <FiCheck className="me-1" />
+                          )}
+                          Verify &amp; Send Receipt
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline-danger"
+                          disabled={busyDonationId === d.id}
+                          onClick={() => handleVerifyDonation(d, false)}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

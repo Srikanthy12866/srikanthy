@@ -1,0 +1,63 @@
+.donate-page-container {
+  max-width: 1120px;
+  color: var(--text-color);
+}
+
+.donate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--accent-color);
+  border: 1px solid var(--card-border);
+}
+
+.donate-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+}
+
+.donate-amount-chip {
+  padding: 7px 16px;
+  border-radius: 999px !important;
+  border: 1px solid var(--card-border);
+  background: var(--primary-color);
+  color: var(--text-color);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.donate-amount-chip:hover {
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+.donate-amount-chip.is-selected {
+  background: var(--accent-color);
+  border-color: var(--accent-color);
+  color: var(--accent-contrast);
+}
+
+.donate-qr-frame {
+  max-width: 220px;
+  padding: 10px;
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid var(--card-border);
+}
+
+.donate-security-list {
+  list-style: disc;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import "./style.css";
 import { Link, useLocation } from "react-router-dom";
-import { FiShield, FiMessageCircle, FiList, FiUser } from "react-icons/fi";
+import { FiShield, FiMessageCircle, FiList, FiUser, FiHeart } from "react-icons/fi";
 import { logotext, contactConfig } from "../content_option";
 import Themetoggle from "../components/themetoggle";
 import { UserSideNav } from "../components/UserSideNav/UserSideNav";
@@ -143,6 +143,17 @@ const Headermain = () => {
                 <span className="d-none d-sm-inline">Profile</span>
               </Link>
             )}
+
+            {/* Developer Support / Donate Link for Guests */}
+            <Link
+              to="/donate"
+              className={`header-admin-pill ${location.pathname === "/donate" ? "is-current-route" : ""}`}
+              aria-current={location.pathname === "/donate" ? "page" : undefined}
+              title="Support Developer via Direct UPI"
+            >
+              <FiHeart size={15} />
+              <span className="d-none d-sm-inline">Donate</span>
+            </Link>
 
             {/* Admin Menu: Visible to Guests (Admin Login) and Admins */}
             {showAdminConsoleMenu && (
