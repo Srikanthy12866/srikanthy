@@ -22,11 +22,33 @@ import "./style.css";
 const PRESET_AMOUNTS = [1, 50, 100, 500, 1000];
 
 const STATUS_BADGES = {
-  INITIATED: { bg: "secondary", label: "Awaiting UPI Payment" },
+  INITIATED: { bg: "secondary", label: "Awaiting Payment" },
   UTR_SUBMITTED: { bg: "warning", label: "Pending Verification" },
-  VERIFIED: { bg: "success", label: "Verified" },
+  VERIFIED: { bg: "success", label: "Payment Completed & Verified" },
+  FAILED: { bg: "danger", label: "Payment Failed" },
   REJECTED: { bg: "danger", label: "Rejected" },
 };
+
+function loadRazorpayScript() {
+  return new Promise((resolve) => {
+    if (typeof window !== "undefined" && window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
+      existing.addEventListener("error", () => resolve(false), { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 function generateIdempotencyKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -51,6 +73,7 @@ export const DonatePage = () => {
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
 
   const [creatingIntent, setCreatingIntent] = useState(false);
+  const [verifyingGateway, setVerifyingGateway] = useState(false);
   const [intent, setIntent] = useState(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [copiedUpi, setCopiedUpi] = useState(false);
@@ -169,8 +192,13 @@ export const DonatePage = () => {
 
     setCreatingIntent(true);
     try {
+      const useRazorpay = Boolean(config?.razorpayConfigured);
+      const endpoint = useRazorpay
+        ? `${contactConfig.donationsEndpoint}/razorpay/order`
+        : `${contactConfig.donationsEndpoint}/intent`;
+
       const res = await fetchWithTimeout(
-        `${contactConfig.donationsEndpoint}/intent`,
+        endpoint,
         {
           method: "POST",
           headers: {
@@ -192,11 +220,16 @@ export const DonatePage = () => {
       );
       const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(extractApiErrorMessage(data, "Unable to initiate UPI donation.", res.status));
+        throw new Error(extractApiErrorMessage(data, "Unable to initiate donation.", res.status));
       }
       setIntent(data);
+      setTrackCode(data.donationCode);
       setUtrNumber("");
       setTurnstileResetKey((k) => k + 1);
+
+      if (useRazorpay) {
+        await openRazorpayCheckout(data, nameCheck.value, emailCheck.value);
+      }
     } catch (err) {
       setAlert({
         show: true,
@@ -206,6 +239,85 @@ export const DonatePage = () => {
     } finally {
       setCreatingIntent(false);
     }
+  };
+
+  const openRazorpayCheckout = async (orderData, prefillName, prefillEmail) => {
+    const loaded = await loadRazorpayScript();
+    if (!loaded || !window.Razorpay) {
+      throw new Error("Unable to load Razorpay Checkout. Please check your network or disable script blockers.");
+    }
+
+    const rzp = new window.Razorpay({
+      key: orderData.razorpayKeyId || config?.razorpayKeyId,
+      amount: orderData.amountPaise,
+      currency: orderData.currency || "INR",
+      name: orderData.payeeName || config?.payeeName || "Srikanth Yepalagunta",
+      description: `Developer Support (${orderData.donationCode})`,
+      order_id: orderData.gatewayOrderId,
+      prefill: {
+        name: prefillName || donorName,
+        email: prefillEmail || donorEmail,
+      },
+      theme: { color: "#0d6efd" },
+      handler: async (rzpResponse) => {
+        setVerifyingGateway(true);
+        setAlert({ show: false, variant: "info", message: "" });
+        try {
+          const verifyRes = await fetchWithTimeout(
+            `${contactConfig.donationsEndpoint}/${encodeURIComponent(orderData.donationCode)}/razorpay/verify`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Accept: "application/json" },
+              body: JSON.stringify({
+                razorpayOrderId: rzpResponse.razorpay_order_id,
+                razorpayPaymentId: rzpResponse.razorpay_payment_id,
+                razorpaySignature: rzpResponse.razorpay_signature,
+              }),
+            },
+            25000
+          );
+          const verifiedData = await safeParseJson(verifyRes);
+          if (!verifyRes.ok) {
+            throw new Error(extractApiErrorMessage(verifiedData, "Payment verification failed.", verifyRes.status));
+          }
+          setIntent(verifiedData);
+          setTrackCode(verifiedData.donationCode);
+          setTrackedDonation(verifiedData);
+          setAlert({
+            show: true,
+            variant: "success",
+            message: `Payment Completed & Verified! Reference ${verifiedData.donationCode} (Payment ID: ${verifiedData.gatewayPaymentId}). Receipt sent to ${prefillEmail || donorEmail}.`,
+          });
+        } catch (err) {
+          setAlert({
+            show: true,
+            variant: "danger",
+            message: err.message || "Unable to verify payment signature.",
+          });
+        } finally {
+          setVerifyingGateway(false);
+        }
+      },
+      modal: {
+        ondismiss: () => {
+          setAlert({
+            show: true,
+            variant: "info",
+            message: "Payment checkout was closed before completion. You can re-open checkout or start a new donation.",
+          });
+        },
+      },
+    });
+
+    rzp.on("payment.failed", (resp) => {
+      setAlert({
+        show: true,
+        variant: "danger",
+        message: resp?.error?.description || "Payment failed or was declined by your bank/UPI app.",
+      });
+    });
+
+    rzp.open();
   };
 
   const handleSubmitUtr = async (e) => {
@@ -437,11 +549,12 @@ export const DonatePage = () => {
                     {creatingIntent ? (
                       <>
                         <Spinner animation="border" size="sm" className="me-2" />
-                        Generating Secure UPI QR…
+                        {config?.razorpayConfigured ? "Creating Verified Order…" : "Generating Secure UPI QR…"}
                       </>
                     ) : (
                       <>
-                        Proceed to UPI Payment <FiArrowRight className="ms-2" />
+                        {config?.razorpayConfigured ? "Pay & Auto-Verify" : "Proceed to UPI Payment"}{" "}
+                        <FiArrowRight className="ms-2" />
                       </>
                     )}
                   </Button>
@@ -458,7 +571,67 @@ export const DonatePage = () => {
                     </Badge>
                   </div>
 
-                  {intent.status === "INITIATED" ? (
+                  {verifyingGateway ? (
+                    <div className="text-center py-4">
+                      <Spinner animation="border" variant="primary" className="mb-2" />
+                      <div className="fw-semibold">Verifying payment signature with server…</div>
+                      <div className="small text-muted">Automated HMAC-SHA256 verification in progress.</div>
+                    </div>
+                  ) : intent.status === "VERIFIED" ? (
+                    <div className="py-2">
+                      <Alert variant="success" className="d-flex align-items-center gap-2 mb-3">
+                        <FiCheckCircle size={20} />
+                        <div>
+                          <strong>Payment Completed &amp; Verified!</strong> Automatically confirmed by the system.
+                        </div>
+                      </Alert>
+                      <div className="p-3 rounded-3 border mb-3 small">
+                        <div className="d-flex justify-content-between mb-1">
+                          <span className="text-muted">Amount</span>
+                          <strong className="text-success">₹{Number(intent.amountInr).toFixed(2)} INR</strong>
+                        </div>
+                        {intent.gatewayPaymentId && (
+                          <div className="d-flex justify-content-between mb-1">
+                            <span className="text-muted">Gateway Payment ID</span>
+                            <code>{intent.gatewayPaymentId}</code>
+                          </div>
+                        )}
+                        {intent.utrNumber && (
+                          <div className="d-flex justify-content-between mb-1">
+                            <span className="text-muted">UPI UTR</span>
+                            <code>{intent.utrNumber}</code>
+                          </div>
+                        )}
+                        <div className="d-flex justify-content-between">
+                          <span className="text-muted">Verified At</span>
+                          <span>{intent.verifiedAt ? new Date(intent.verifiedAt).toLocaleString() : "Just now"}</span>
+                        </div>
+                      </div>
+                      <Button variant="outline-primary" size="sm" onClick={startNewDonation}>
+                        Make Another Support Contribution
+                      </Button>
+                    </div>
+                  ) : intent.paymentMethod === "RAZORPAY" && intent.status === "INITIATED" ? (
+                    <div className="py-2">
+                      <p className="small text-muted mb-3">
+                        Order <code>{intent.gatewayOrderId}</code> for{" "}
+                        <strong>₹{Number(intent.amountInr).toFixed(2)} INR</strong> is ready. Complete payment in the
+                        Razorpay Checkout window to receive instant automated verification.
+                      </p>
+                      <div className="d-flex gap-2 flex-wrap">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => openRazorpayCheckout(intent, donorName, donorEmail)}
+                        >
+                          Open Payment Checkout <FiArrowRight className="ms-1" />
+                        </Button>
+                        <Button variant="outline-secondary" size="sm" onClick={startNewDonation}>
+                          Start Over
+                        </Button>
+                      </div>
+                    </div>
+                  ) : intent.status === "INITIATED" ? (
                     <>
                       <Row className="g-3 align-items-center mb-4">
                         <Col sm={5} className="text-center">
@@ -579,6 +752,9 @@ export const DonatePage = () => {
                   <div className="text-muted">
                     Amount: <strong>₹{Number(trackedDonation.amountInr).toFixed(2)}</strong>
                   </div>
+                  {trackedDonation.gatewayPaymentId && (
+                    <div className="text-muted">Payment ID: <code>{trackedDonation.gatewayPaymentId}</code></div>
+                  )}
                   {trackedDonation.utrNumber && (
                     <div className="text-muted">UTR: <code>{trackedDonation.utrNumber}</code></div>
                   )}
