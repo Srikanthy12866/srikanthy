@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-hePW80VL.js";import{p as t,u as n}from"./vendor-bootstrap-WEtgtBfM.js";var r=e(t(),1);n();function i({onVerify:e,onExpire:t,resetKey:n=0,theme:i=`auto`,className:a=``}){return(0,r.useRef)(null),(0,r.useRef)(null),(0,r.useEffect)(()=>{},[n,i]),null}export{i as t};
