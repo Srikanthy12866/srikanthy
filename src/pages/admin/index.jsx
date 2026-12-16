@@ -64,6 +64,19 @@ const formatTimestamp = (val) => {
   }
 };
 
+const AI_ACTIVE_STATUSES = [
+  "PENDING",
+  "UNDERSTANDING_TICKET",
+  "CLONING_REPOS",
+  "GENERATING_CHANGES",
+  "PUSHING_BRANCH",
+  "ANALYZING",
+  "CODE_GENERATED",
+  "TESTING",
+  "MERGING",
+  "DEPLOYING",
+];
+
 const ADMIN_SECTION_META = {
   overview: { title: "Overview & Analytics", subtitle: "Real-time ecosystem metrics, trends, and service status." },
   tickets: { title: "All Tickets & Highlights", subtitle: "Review, update statuses, and highlight top issues across applications." },
@@ -130,6 +143,7 @@ export const AdminDashboard = () => {
   const [aiExtraInfoDrafts, setAiExtraInfoDrafts] = useState({});
   const [inspectedAiRun, setInspectedAiRun] = useState(null);
   const [inspectedAiDiff, setInspectedAiDiff] = useState(null);
+  const [inspectedAiPatches, setInspectedAiPatches] = useState([]);
   const [inspectedAiTests, setInspectedAiTests] = useState([]);
   const [inspectedAiEvents, setInspectedAiEvents] = useState([]);
   const [loadingAiInspect, setLoadingAiInspect] = useState(false);
@@ -650,7 +664,7 @@ export const AdminDashboard = () => {
     setBusyAiRunId(run.id);
     try {
       const res = await authService.authorizedFetch(
-        `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/retry`,
+        `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/retry?async=true`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -666,7 +680,7 @@ export const AdminDashboard = () => {
       setBanner({
         show: true,
         variant: "info",
-        message: `Provided requested information. New AI Run #${created.id} finished with status ${created.status}.`,
+        message: `Answers submitted! AI Run #${created.id} is now cloning repositories and implementing changes…`,
       });
     } catch (err) {
       setBanner({ show: true, variant: "danger", message: err.message || "Failed to provide info to AI." });
@@ -712,7 +726,7 @@ export const AdminDashboard = () => {
     setBusyAiTicketId(ticket.id);
     try {
       const res = await authService.authorizedFetch(
-        `${contactConfig.adminAiEndpoint}/tickets/${encodeURIComponent(String(ticket.id))}/runs?async=false`,
+        `${contactConfig.adminAiEndpoint}/tickets/${encodeURIComponent(String(ticket.id))}/runs?async=true`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -734,9 +748,8 @@ export const AdminDashboard = () => {
       setAiRuns((prev) => [data, ...prev.filter((r) => r.id !== data.id)]);
       setBanner({
         show: true,
-        variant: data.status === "RESOLVED" ? "success" : "info",
-        message: `AI Run #${data.id} for ${ticket.ticketCode} finished with status ${data.status}${data.branchName ? ` on branch ${data.branchName}` : ""
-          }.`,
+        variant: "info",
+        message: `AI Run #${data.id} started for ${ticket.ticketCode}. Tracking live status & activity logs…`,
       });
       setActiveTab("ai");
     } catch (err) {
@@ -750,11 +763,16 @@ export const AdminDashboard = () => {
     if (!run?.id || !run?.ticketId) return;
     setInspectedAiRun(run);
     setInspectedAiDiff(null);
+    setInspectedAiPatches([]);
     setInspectedAiTests([]);
     setInspectedAiEvents([]);
     setLoadingAiInspect(true);
     try {
-      const [diffRes, testsRes, eventsRes] = await Promise.all([
+      const [patchesRes, diffRes, testsRes, eventsRes] = await Promise.all([
+        authService.authorizedFetch(
+          `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/patches`,
+          { method: "GET" }
+        ).catch(() => null),
         authService.authorizedFetch(
           `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/diff`,
           { method: "GET" }
@@ -768,6 +786,10 @@ export const AdminDashboard = () => {
           { method: "GET" }
         ).catch(() => null),
       ]);
+      if (patchesRes && patchesRes.ok) {
+        const pList = await safeParseJson(patchesRes);
+        setInspectedAiPatches(Array.isArray(pList) ? pList : []);
+      }
       if (diffRes && diffRes.ok) {
         setInspectedAiDiff(await safeParseJson(diffRes));
       }
@@ -785,10 +807,7 @@ export const AdminDashboard = () => {
   };
 
   const activeAiRuns = useMemo(
-    () =>
-      aiRuns.filter((r) =>
-        ["PENDING", "ANALYZING", "CODE_GENERATED", "TESTING"].includes((r.status || "").toUpperCase())
-      ),
+    () => aiRuns.filter((r) => AI_ACTIVE_STATUSES.includes((r.status || "").toUpperCase())),
     [aiRuns]
   );
 
@@ -803,21 +822,50 @@ export const AdminDashboard = () => {
         if (runsRes && runsRes.ok) {
           const runsList = await safeParseJson(runsRes);
           if (Array.isArray(runsList)) {
+            const hadActive = activeAiRuns.length > 0;
+            const stillActive = runsList.some((r) =>
+              AI_ACTIVE_STATUSES.includes((r.status || "").toUpperCase())
+            );
             setAiRuns(runsList);
             if (inspectedAiRun) {
               const updated = runsList.find((r) => r.id === inspectedAiRun.id);
               if (updated) setInspectedAiRun(updated);
             }
+            if (hadActive && !stillActive) {
+              const tRes = await authService.authorizedFetch(contactConfig.adminTicketsEndpoint, { method: "GET" });
+              if (tRes && tRes.ok) {
+                const tList = await safeParseJson(tRes);
+                if (Array.isArray(tList)) setTickets(tList);
+              }
+            }
           }
         }
         if (inspectedAiRun?.id && inspectedAiRun?.ticketId) {
-          const evRes = await authService.authorizedFetch(
-            `${contactConfig.adminAiEndpoint}/tickets/${inspectedAiRun.ticketId}/runs/${inspectedAiRun.id}/events`,
-            { method: "GET" }
-          );
+          const [evRes, pRes, trRes] = await Promise.all([
+            authService.authorizedFetch(
+              `${contactConfig.adminAiEndpoint}/tickets/${inspectedAiRun.ticketId}/runs/${inspectedAiRun.id}/events`,
+              { method: "GET" }
+            ).catch(() => null),
+            authService.authorizedFetch(
+              `${contactConfig.adminAiEndpoint}/tickets/${inspectedAiRun.ticketId}/runs/${inspectedAiRun.id}/patches`,
+              { method: "GET" }
+            ).catch(() => null),
+            authService.authorizedFetch(
+              `${contactConfig.adminAiEndpoint}/tickets/${inspectedAiRun.ticketId}/runs/${inspectedAiRun.id}/tests`,
+              { method: "GET" }
+            ).catch(() => null),
+          ]);
           if (evRes && evRes.ok) {
             const evList = await safeParseJson(evRes);
             if (Array.isArray(evList)) setInspectedAiEvents(evList);
+          }
+          if (pRes && pRes.ok) {
+            const pList = await safeParseJson(pRes);
+            if (Array.isArray(pList)) setInspectedAiPatches(pList);
+          }
+          if (trRes && trRes.ok) {
+            const tList = await safeParseJson(trRes);
+            if (Array.isArray(tList)) setInspectedAiTests(tList);
           }
         }
       } catch {
@@ -1729,7 +1777,7 @@ export const AdminDashboard = () => {
                 {filteredTickets.map((ticket) => {
                   const latestRun = aiRuns.find((r) => r.ticketId === ticket.id);
                   const isWorking = Boolean(
-                    latestRun && ["PENDING", "ANALYZING", "CODE_GENERATED", "TESTING"].includes(latestRun.status)
+                    latestRun && AI_ACTIVE_STATUSES.includes((latestRun.status || "").toUpperCase())
                   );
                   const isAssignedToAi =
                     busyAiTicketId === ticket.id ||
@@ -2713,8 +2761,8 @@ export const AdminDashboard = () => {
               <div className="d-flex flex-column gap-3">
                 {aiRuns.map((run) => {
                   const risk = (run.riskLevel || "MEDIUM").toUpperCase();
-                  const isPendingReview =
-                    run.status === "APPROVAL_REQUIRED" || run.status === "NEEDS_INFORMATION";
+                  const isRunActive = AI_ACTIVE_STATUSES.includes((run.status || "").toUpperCase());
+                  const isMergeReady = run.status === "APPROVAL_REQUIRED";
                   return (
                     <div key={run.id} className="admin-ticket-item">
                       <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
@@ -2731,17 +2779,30 @@ export const AdminDashboard = () => {
                           </Badge>
                           <Badge
                             bg={
-                              run.status === "RESOLVED" || run.status === "VERIFIED" || run.status === "APPROVED"
-                                ? "success"
-                                : run.status === "APPROVAL_REQUIRED"
-                                  ? "warning"
-                                  : run.status === "FAILED" || run.status === "REJECTED"
-                                    ? "danger"
-                                    : "secondary"
+                              isRunActive
+                                ? "primary"
+                                : run.status === "RESOLVED" || run.status === "VERIFIED" || run.status === "APPROVED"
+                                  ? "success"
+                                  : run.status === "APPROVAL_REQUIRED" || run.status === "NEEDS_INFORMATION"
+                                    ? "warning"
+                                    : run.status === "FAILED" || run.status === "REJECTED"
+                                      ? "danger"
+                                      : "secondary"
                             }
                           >
+                            {isRunActive && (
+                              <Spinner
+                                animation="border"
+                                size="sm"
+                                className="me-1"
+                                style={{ width: "0.65rem", height: "0.65rem" }}
+                              />
+                            )}
                             {run.status}
                           </Badge>
+                          {run.repositoryName && (
+                            <Badge bg="secondary">{run.repositoryName}</Badge>
+                          )}
                           {run.branchName && (
                             <Badge bg="dark" className="d-inline-flex align-items-center gap-1">
                               <FiGitBranch size={11} /> {run.branchName}
@@ -2805,26 +2866,36 @@ export const AdminDashboard = () => {
                                 setAiExtraInfoDrafts((prev) => ({ ...prev, [run.id]: e.target.value }))
                               }
                             />
-                            <Button
-                              size="sm"
-                              variant="warning"
-                              disabled={busyAiRunId === run.id}
-                              onClick={() => handleProvideAiInfo(run)}
-                            >
-                              {busyAiRunId === run.id && <Spinner animation="border" size="sm" className="me-1" />}
-                              Provide Info &amp; Re-run AI
-                            </Button>
+                            <div className="d-flex gap-2 flex-wrap">
+                              <Button
+                                size="sm"
+                                variant="warning"
+                                disabled={busyAiRunId === run.id}
+                                onClick={() => handleProvideAiInfo(run)}
+                              >
+                                {busyAiRunId === run.id && <Spinner animation="border" size="sm" className="me-1" />}
+                                Answer Queries &amp; Continue AI
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline-danger"
+                                disabled={busyAiRunId === run.id}
+                                onClick={() => handleAiDecision(run, "reject")}
+                              >
+                                Reject
+                              </Button>
+                            </div>
                           </div>
                         );
                       })()}
 
-                      {isPendingReview && (
+                      {isMergeReady && (
                         <div className="d-flex gap-2 align-items-center flex-wrap mt-2">
                           <input
                             type="text"
                             className="form-control form-control-sm"
                             style={{ maxWidth: 280 }}
-                            placeholder="Approval / rejection note (optional)"
+                            placeholder="Merge / rejection note (optional)"
                             value={aiCommentDrafts[run.id] || ""}
                             onChange={(e) =>
                               setAiCommentDrafts((prev) => ({ ...prev, [run.id]: e.target.value }))
@@ -2834,10 +2905,10 @@ export const AdminDashboard = () => {
                             size="sm"
                             variant="success"
                             disabled={busyAiRunId === run.id}
-                            onClick={() => handleAiDecision(run, "approve")}
+                            onClick={() => handleAiDecision(run, "approve-and-deploy")}
                           >
                             {busyAiRunId === run.id && <Spinner animation="border" size="sm" className="me-1" />}
-                            Approve Fix
+                            Approve, Merge to Main &amp; Deploy
                           </Button>
                           <Button
                             size="sm"
@@ -2845,7 +2916,7 @@ export const AdminDashboard = () => {
                             disabled={busyAiRunId === run.id}
                             onClick={() => handleAiDecision(run, "reject")}
                           >
-                            Reject
+                            Reject Merge Request
                           </Button>
                         </div>
                       )}
@@ -2957,8 +3028,60 @@ export const AdminDashboard = () => {
                 </div>
 
                 <div>
-                  <h6 className="fw-bold mb-1">Generated Patch / Diff (Separate Branch)</h6>
-                  {inspectedAiDiff ? (
+                  <h6 className="fw-bold mb-1">Repository Branches, Pull Requests &amp; Diffs</h6>
+                  {inspectedAiPatches.length > 0 ? (
+                    <div className="d-flex flex-column gap-3">
+                      {inspectedAiPatches.map((patch) => (
+                        <div key={patch.id} className="p-2 border rounded">
+                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 small mb-1">
+                            <div>
+                              <strong>{patch.repositoryName || "Repository"}</strong> · Branch:{" "}
+                              <code>{patch.branchName}</code>
+                            </div>
+                            <div className="d-flex align-items-center gap-2 flex-wrap">
+                              {patch.mergeStatus && (
+                                <Badge bg={patch.mergeStatus === "MERGED" ? "success" : "warning"}>
+                                  {patch.mergeStatus}
+                                </Badge>
+                              )}
+                              {patch.deployStatus && (
+                                <Badge
+                                  bg={
+                                    patch.deployStatus === "DEPLOYED_VERIFIED"
+                                      ? "success"
+                                      : patch.deployStatus === "DEPLOY_FAILED"
+                                      ? "danger"
+                                      : "info"
+                                  }
+                                >
+                                  {patch.deployStatus}
+                                </Badge>
+                              )}
+                              {patch.pullRequestUrl && (
+                                <a
+                                  href={patch.pullRequestUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="btn btn-outline-primary btn-sm py-0 px-2"
+                                >
+                                  View GitHub PR
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                          {patch.deployDetail && (
+                            <div className="small text-muted mb-1">{patch.deployDetail}</div>
+                          )}
+                          <pre
+                            className="p-2 rounded border small mb-0"
+                            style={{ maxHeight: 240, overflow: "auto", fontSize: "0.75rem" }}
+                          >
+                            {patch.diffContent}
+                          </pre>
+                        </div>
+                      ))}
+                    </div>
+                  ) : inspectedAiDiff ? (
                     <>
                       <div className="small text-muted mb-1">
                         Branch: <code>{inspectedAiDiff.branchName}</code> · PR Status: <strong>{inspectedAiDiff.pullRequestStatus}</strong>
@@ -2972,7 +3095,7 @@ export const AdminDashboard = () => {
                     </>
                   ) : (
                     <div className="small text-muted">
-                      No code patch generated yet for this run (diagnosis-only or awaiting Gemini API key).
+                      No branch diff pushed yet (agent may still be cloning/generating changes or waiting on queries).
                     </div>
                   )}
                 </div>
