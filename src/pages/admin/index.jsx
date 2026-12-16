@@ -1741,6 +1741,11 @@ export const AdminDashboard = () => {
                   <option value="">All Sources</option>
                   <option value="Go-Seek">Go-Seek</option>
                   <option value="Portfolio">Portfolio</option>
+                  <option value="Srikanthy-Portfolio">Srikanthy-Portfolio</option>
+                  <option value="go-seek-backend">go-seek-backend</option>
+                  <option value="auth-service">auth-service</option>
+                  <option value="email-service">email-service</option>
+                  <option value="Atonomous-Agent">Atonomous-Agent</option>
                 </select>
               </div>
               <div className="col-md-3">

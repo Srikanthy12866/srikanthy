@@ -7,7 +7,7 @@ import Headermain from "../header";
 import AnimatedCursor from "../hooks/AnimatedCursor";
 import ThemeEffects from "../components/ThemeEffects/ThemeEffects";
 import ErrorBoundary from "../components/ErrorBoundary";
-import { pingMicroservices } from "../utils/healthCheck";
+import { startMicroserviceKeepAlive } from "../utils/healthCheck";
 import "./App.css";
 
 const BASE_NAME = import.meta.env.BASE_URL;
@@ -41,14 +41,17 @@ export default function App() {
       }
     }
 
-    // Trigger direct health checks to both microservices immediately on application load
-    pingMicroservices();
+    // Trigger immediate wakeup & repeat health checks every 10 minutes across all Render microservices
+    const stopKeepAlive = startMicroserviceKeepAlive();
 
     const onThemeChange = (e) => {
       setActiveTheme(e?.detail || document.documentElement.getAttribute("data-theme") || "dark");
     };
     window.addEventListener("theme-change", onThemeChange);
-    return () => window.removeEventListener("theme-change", onThemeChange);
+    return () => {
+      stopKeepAlive();
+      window.removeEventListener("theme-change", onThemeChange);
+    };
   }, []);
 
   const cursorColor = CURSOR_COLORS[activeTheme] || CURSOR_COLORS.dark;

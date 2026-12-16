@@ -866,6 +866,10 @@ export const Home = () => {
                           >
                             <option value="Go-Seek">Go-Seek Application</option>
                             <option value="Srikanthy-Portfolio">Portfolio Website</option>
+                            <option value="go-seek-backend">Go-Seek Backend API</option>
+                            <option value="auth-service">Auth Service</option>
+                            <option value="email-service">Email Service</option>
+                            <option value="Atonomous-Agent">Autonomous AI Agent</option>
                           </select>
                         </Col>
 

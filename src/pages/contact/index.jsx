@@ -1138,7 +1138,15 @@ ${proposalCheck.value}
     e.preventDefault();
     setAlert({ show: false, variant: "success", message: "", ticketCode: null });
 
-    const allowedSources = ["Go-Seek", "Portfolio"];
+    const allowedSources = [
+      "Go-Seek",
+      "Portfolio",
+      "Srikanthy-Portfolio",
+      "go-seek-backend",
+      "auth-service",
+      "email-service",
+      "Atonomous-Agent",
+    ];
     const allowedPriorities = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
     const safeSource = allowedSources.includes(ticketData.appSource) ? ticketData.appSource : "Go-Seek";
     const safePriority = allowedPriorities.includes(ticketData.priority) ? ticketData.priority : "MEDIUM";
@@ -1688,6 +1696,10 @@ ${proposalCheck.value}
                       >
                         <option value="Go-Seek">Go-Seek Application</option>
                         <option value="Portfolio">Portfolio Website (srikanthy)</option>
+                        <option value="go-seek-backend">Go-Seek Backend API</option>
+                        <option value="auth-service">Auth Service</option>
+                        <option value="email-service">Email Service</option>
+                        <option value="Atonomous-Agent">Autonomous AI Agent</option>
                       </select>
                     </Col>
                     <Col md="6" className="form-group mb-3">
