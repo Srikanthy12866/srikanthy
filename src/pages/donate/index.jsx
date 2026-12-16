@@ -11,6 +11,7 @@ import {
   FiSearch,
   FiAlertCircle,
   FiArrowRight,
+  FiGithub,
 } from "react-icons/fi";
 import { meta, contactConfig } from "../../content_option";
 import { authService } from "../../utils/authService";
@@ -20,6 +21,7 @@ import { TurnstileWidget } from "../../components/TurnstileWidget";
 import "./style.css";
 
 const PRESET_AMOUNTS = [1, 50, 100, 500, 1000];
+const DEFAULT_GITHUB_SPONSORS_URL = "https://github.com/sponsors/Srikanthy12866";
 
 const STATUS_BADGES = {
   INITIATED: { bg: "secondary", label: "Awaiting Payment" },
@@ -28,27 +30,6 @@ const STATUS_BADGES = {
   FAILED: { bg: "danger", label: "Payment Failed" },
   REJECTED: { bg: "danger", label: "Rejected" },
 };
-
-function loadRazorpayScript() {
-  return new Promise((resolve) => {
-    if (typeof window !== "undefined" && window.Razorpay) {
-      resolve(true);
-      return;
-    }
-    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
-    if (existing) {
-      existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
-      existing.addEventListener("error", () => resolve(false), { once: true });
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
 
 function generateIdempotencyKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -73,7 +54,6 @@ export const DonatePage = () => {
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
 
   const [creatingIntent, setCreatingIntent] = useState(false);
-  const [verifyingGateway, setVerifyingGateway] = useState(false);
   const [intent, setIntent] = useState(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [copiedUpi, setCopiedUpi] = useState(false);
@@ -133,7 +113,6 @@ export const DonatePage = () => {
 
   const handleAmountChange = (val) => {
     const raw = String(val ?? "");
-    // Block negative sign or non-numeric characters
     if (raw.includes("-")) {
       setAlert({
         show: true,
@@ -192,13 +171,8 @@ export const DonatePage = () => {
 
     setCreatingIntent(true);
     try {
-      const useRazorpay = Boolean(config?.razorpayConfigured);
-      const endpoint = useRazorpay
-        ? `${contactConfig.donationsEndpoint}/razorpay/order`
-        : `${contactConfig.donationsEndpoint}/intent`;
-
       const res = await fetchWithTimeout(
-        endpoint,
+        `${contactConfig.donationsEndpoint}/intent`,
         {
           method: "POST",
           headers: {
@@ -220,104 +194,21 @@ export const DonatePage = () => {
       );
       const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(extractApiErrorMessage(data, "Unable to initiate donation.", res.status));
+        throw new Error(extractApiErrorMessage(data, "Unable to initiate UPI payment.", res.status));
       }
       setIntent(data);
       setTrackCode(data.donationCode);
       setUtrNumber("");
       setTurnstileResetKey((k) => k + 1);
-
-      if (useRazorpay) {
-        await openRazorpayCheckout(data, nameCheck.value, emailCheck.value);
-      }
     } catch (err) {
       setAlert({
         show: true,
         variant: "danger",
-        message: err.message || "Unable to create donation intent.",
+        message: err.message || "Unable to create UPI payment intent.",
       });
     } finally {
       setCreatingIntent(false);
     }
-  };
-
-  const openRazorpayCheckout = async (orderData, prefillName, prefillEmail) => {
-    const loaded = await loadRazorpayScript();
-    if (!loaded || !window.Razorpay) {
-      throw new Error("Unable to load Razorpay Checkout. Please check your network or disable script blockers.");
-    }
-
-    const rzp = new window.Razorpay({
-      key: orderData.razorpayKeyId || config?.razorpayKeyId,
-      amount: orderData.amountPaise,
-      currency: orderData.currency || "INR",
-      name: orderData.payeeName || config?.payeeName || "Srikanth Yepalagunta",
-      description: `Developer Support (${orderData.donationCode})`,
-      order_id: orderData.gatewayOrderId,
-      prefill: {
-        name: prefillName || donorName,
-        email: prefillEmail || donorEmail,
-      },
-      theme: { color: "#0d6efd" },
-      handler: async (rzpResponse) => {
-        setVerifyingGateway(true);
-        setAlert({ show: false, variant: "info", message: "" });
-        try {
-          const verifyRes = await fetchWithTimeout(
-            `${contactConfig.donationsEndpoint}/${encodeURIComponent(orderData.donationCode)}/razorpay/verify`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Accept: "application/json" },
-              body: JSON.stringify({
-                razorpayOrderId: rzpResponse.razorpay_order_id,
-                razorpayPaymentId: rzpResponse.razorpay_payment_id,
-                razorpaySignature: rzpResponse.razorpay_signature,
-              }),
-            },
-            25000
-          );
-          const verifiedData = await safeParseJson(verifyRes);
-          if (!verifyRes.ok) {
-            throw new Error(extractApiErrorMessage(verifiedData, "Payment verification failed.", verifyRes.status));
-          }
-          setIntent(verifiedData);
-          setTrackCode(verifiedData.donationCode);
-          setTrackedDonation(verifiedData);
-          setAlert({
-            show: true,
-            variant: "success",
-            message: `Payment Completed & Verified! Reference ${verifiedData.donationCode} (Payment ID: ${verifiedData.gatewayPaymentId}). Receipt sent to ${prefillEmail || donorEmail}.`,
-          });
-        } catch (err) {
-          setAlert({
-            show: true,
-            variant: "danger",
-            message: err.message || "Unable to verify payment signature.",
-          });
-        } finally {
-          setVerifyingGateway(false);
-        }
-      },
-      modal: {
-        ondismiss: () => {
-          setAlert({
-            show: true,
-            variant: "info",
-            message: "Payment checkout was closed before completion. You can re-open checkout or start a new donation.",
-          });
-        },
-      },
-    });
-
-    rzp.on("payment.failed", (resp) => {
-      setAlert({
-        show: true,
-        variant: "danger",
-        message: resp?.error?.description || "Payment failed or was declined by your bank/UPI app.",
-      });
-    });
-
-    rzp.open();
   };
 
   const handleSubmitUtr = async (e) => {
@@ -376,7 +267,7 @@ export const DonatePage = () => {
     e.preventDefault();
     const clean = trackCode.trim().toUpperCase();
     if (!/^DON-[A-Z0-9]{4,20}$/.test(clean)) {
-      setAlert({ show: true, variant: "warning", message: "Enter a valid donation reference (e.g. DON-XXXXXXXX)." });
+      setAlert({ show: true, variant: "warning", message: "Enter a valid support reference (e.g. DON-XXXXXXXX)." });
       return;
     }
     setTracking(true);
@@ -386,12 +277,12 @@ export const DonatePage = () => {
       });
       const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(extractApiErrorMessage(data, "Donation reference not found.", res.status));
+        throw new Error(extractApiErrorMessage(data, "Support reference not found.", res.status));
       }
       setTrackedDonation(data);
     } catch (err) {
       setTrackedDonation(null);
-      setAlert({ show: true, variant: "danger", message: err.message || "Unable to track donation." });
+      setAlert({ show: true, variant: "danger", message: err.message || "Unable to track contribution." });
     } finally {
       setTracking(false);
     }
@@ -415,22 +306,65 @@ export const DonatePage = () => {
     setFormLoadedAt(Date.now());
   };
 
+  const githubSponsorsUrl = config?.githubSponsorsUrl || DEFAULT_GITHUB_SPONSORS_URL;
+
   return (
     <HelmetProvider>
       <Container className="donate-page-container py-4">
         <Helmet>
           <title>{`Support Developer | ${meta.title}`}</title>
-          <meta name="description" content="Support open-source software and developer projects via direct verified UPI." />
+          <meta
+            name="description"
+            content="Support Yepalagunta Srikanth's open-source projects via GitHub Sponsors (0% fee) or Direct UPI."
+          />
         </Helmet>
 
         <div className="donate-hero mb-4">
           <div className="donate-pill mb-2">
-            <FiHeart size={13} /> DEVELOPER SUPPORT · DIRECT UPI
+            <FiHeart size={13} /> DEVELOPER SUPPORT · 0% PLATFORM FEE
           </div>
           <h1 className="h2 fw-bold mb-1">Support My Open-Source &amp; Engineering Work</h1>
           <p className="text-muted small mb-0">
-            100% of your contribution goes directly to my bank account via UPI with zero intermediary fees.
+            Sponsor globally via GitHub Sponsors (0% fee, auto-verified) or contribute directly via Indian UPI.
           </p>
+        </div>
+
+        {/* Primary Option: GitHub Sponsors (0% Platform Fee, Automated Webhook Verification) */}
+        <div className="donate-card p-4 mb-4">
+          <Row className="align-items-center g-3">
+            <Col md={8}>
+              <div className="d-flex align-items-center gap-2 flex-wrap mb-2">
+                <Badge bg="success">RECOMMENDED · 0% FEE</Badge>
+                <Badge bg="secondary">AUTO-VERIFIED VIA GITHUB WEBHOOK</Badge>
+              </div>
+              <h2 className="h4 fw-bold d-flex align-items-center gap-2 mb-1">
+                <FiGithub /> Sponsor on GitHub Sponsors
+              </h2>
+              <p className="small text-muted mb-0">
+                100% of your one-time or monthly sponsorship goes directly to{" "}
+                <strong>@{config?.githubSponsorsUsername || "Srikanthy12866"}</strong> with zero platform commission.
+                Supports international &amp; Indian cards with automatic server-side verification.
+              </p>
+            </Col>
+            <Col md={4} className="d-flex flex-column gap-2">
+              <a
+                href={githubSponsorsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-primary fw-semibold py-2 d-inline-flex align-items-center justify-content-center gap-2"
+              >
+                <FiHeart /> Sponsor on GitHub <FiExternalLink size={14} />
+              </a>
+              <a
+                href={`${githubSponsorsUrl}?frequency=one-time`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-outline-primary btn-sm d-inline-flex align-items-center justify-content-center gap-1"
+              >
+                One-Time Sponsorship <FiArrowRight size={13} />
+              </a>
+            </Col>
+          </Row>
         </div>
 
         {alert.show && (
@@ -450,6 +384,13 @@ export const DonatePage = () => {
         <Row className="g-4">
           <Col lg={7}>
             <div className="donate-card p-4 h-100">
+              <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                <h5 className="fw-bold mb-0">Direct UPI Support (India · 0% Fee)</h5>
+                <Badge bg="info" text="dark">
+                  ₹1+ Instant Bank Transfer
+                </Badge>
+              </div>
+
               {loadingConfig ? (
                 <div className="text-center py-5">
                   <Spinner animation="border" variant="primary" className="mb-2" />
@@ -457,7 +398,7 @@ export const DonatePage = () => {
                 </div>
               ) : !config?.configured ? (
                 <Alert variant="warning" className="mb-0">
-                  Direct UPI donations are currently being configured on the server. Please check back shortly.
+                  Direct UPI support is currently being configured on the server. Please use GitHub Sponsors above or check back shortly.
                 </Alert>
               ) : !intent ? (
                 <form onSubmit={handleCreateIntent} className="d-flex flex-column gap-3">
@@ -549,12 +490,11 @@ export const DonatePage = () => {
                     {creatingIntent ? (
                       <>
                         <Spinner animation="border" size="sm" className="me-2" />
-                        {config?.razorpayConfigured ? "Creating Verified Order…" : "Generating Secure UPI QR…"}
+                        Generating Secure UPI QR…
                       </>
                     ) : (
                       <>
-                        {config?.razorpayConfigured ? "Pay & Auto-Verify" : "Proceed to UPI Payment"}{" "}
-                        <FiArrowRight className="ms-2" />
+                        Generate Direct UPI QR <FiArrowRight className="ms-2" />
                       </>
                     )}
                   </Button>
@@ -571,28 +511,25 @@ export const DonatePage = () => {
                     </Badge>
                   </div>
 
-                  {verifyingGateway ? (
-                    <div className="text-center py-4">
-                      <Spinner animation="border" variant="primary" className="mb-2" />
-                      <div className="fw-semibold">Verifying payment signature with server…</div>
-                      <div className="small text-muted">Automated HMAC-SHA256 verification in progress.</div>
-                    </div>
-                  ) : intent.status === "VERIFIED" ? (
+                  {intent.status === "VERIFIED" ? (
                     <div className="py-2">
                       <Alert variant="success" className="d-flex align-items-center gap-2 mb-3">
                         <FiCheckCircle size={20} />
                         <div>
-                          <strong>Payment Completed &amp; Verified!</strong> Automatically confirmed by the system.
+                          <strong>Payment Completed &amp; Verified!</strong>
                         </div>
                       </Alert>
                       <div className="p-3 rounded-3 border mb-3 small">
                         <div className="d-flex justify-content-between mb-1">
                           <span className="text-muted">Amount</span>
-                          <strong className="text-success">₹{Number(intent.amountInr).toFixed(2)} INR</strong>
+                          <strong className="text-success">
+                            {intent.currency === "USD" ? "$" : "₹"}
+                            {Number(intent.amountInr).toFixed(2)} {intent.currency || "INR"}
+                          </strong>
                         </div>
                         {intent.gatewayPaymentId && (
                           <div className="d-flex justify-content-between mb-1">
-                            <span className="text-muted">Gateway Payment ID</span>
+                            <span className="text-muted">Payment Reference</span>
                             <code>{intent.gatewayPaymentId}</code>
                           </div>
                         )}
@@ -610,26 +547,6 @@ export const DonatePage = () => {
                       <Button variant="outline-primary" size="sm" onClick={startNewDonation}>
                         Make Another Support Contribution
                       </Button>
-                    </div>
-                  ) : intent.paymentMethod === "RAZORPAY" && intent.status === "INITIATED" ? (
-                    <div className="py-2">
-                      <p className="small text-muted mb-3">
-                        Order <code>{intent.gatewayOrderId}</code> for{" "}
-                        <strong>₹{Number(intent.amountInr).toFixed(2)} INR</strong> is ready. Complete payment in the
-                        Razorpay Checkout window to receive instant automated verification.
-                      </p>
-                      <div className="d-flex gap-2 flex-wrap">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => openRazorpayCheckout(intent, donorName, donorEmail)}
-                        >
-                          Open Payment Checkout <FiArrowRight className="ms-1" />
-                        </Button>
-                        <Button variant="outline-secondary" size="sm" onClick={startNewDonation}>
-                          Start Over
-                        </Button>
-                      </div>
                     </div>
                   ) : intent.status === "INITIATED" ? (
                     <>
@@ -674,7 +591,7 @@ export const DonatePage = () => {
                           Step 2: Enter 12-Digit UPI Reference / UTR Number *
                         </label>
                         <p className="small text-muted mb-2">
-                          After completing payment in your UPI app, paste the UTR / UPI Ref ID below so your receipt can be verified.
+                          After completing payment in your UPI app, paste the UTR / UPI Ref ID below so your receipt can be recorded.
                         </p>
                         <div className="d-flex gap-2 flex-wrap">
                           <input
@@ -717,16 +634,16 @@ export const DonatePage = () => {
                 <FiShield className="text-success" /> Payment Security Guarantees
               </h5>
               <ul className="donate-security-list small text-muted mb-0">
-                <li>Zero card numbers (PAN) or CVV are ever requested, transmitted, or stored.</li>
-                <li>Destination UPI ID &amp; amount are server-signed to prevent tampering.</li>
-                <li>Idempotency keys prevent accidental duplicate donation orders.</li>
-                <li>Unique UTR checks and verification prevent replay or spoofed receipts.</li>
+                <li>Zero card numbers (PAN) or CVV are ever requested, transmitted, or stored on our servers.</li>
+                <li>GitHub Sponsors webhooks are cryptographically verified via HMAC-SHA256 (`X-Hub-Signature-256`).</li>
+                <li>Direct UPI destination ID &amp; amount are server-signed to prevent tampering.</li>
+                <li>Idempotency keys &amp; unique reference checks prevent duplicate orders or spoofed receipts.</li>
               </ul>
             </div>
 
             <div className="donate-card p-4">
               <h5 className="fw-bold d-flex align-items-center gap-2 mb-3">
-                <FiSearch /> Track Donation Status
+                <FiSearch /> Track Support Status
               </h5>
               <form onSubmit={handleTrackDonation} className="d-flex gap-2 mb-3">
                 <input
@@ -750,13 +667,21 @@ export const DonatePage = () => {
                     </Badge>
                   </div>
                   <div className="text-muted">
-                    Amount: <strong>₹{Number(trackedDonation.amountInr).toFixed(2)}</strong>
+                    Amount:{" "}
+                    <strong>
+                      {trackedDonation.currency === "USD" ? "$" : "₹"}
+                      {Number(trackedDonation.amountInr).toFixed(2)} {trackedDonation.currency || "INR"}
+                    </strong>
                   </div>
                   {trackedDonation.gatewayPaymentId && (
-                    <div className="text-muted">Payment ID: <code>{trackedDonation.gatewayPaymentId}</code></div>
+                    <div className="text-muted">
+                      Reference: <code>{trackedDonation.gatewayPaymentId}</code>
+                    </div>
                   )}
                   {trackedDonation.utrNumber && (
-                    <div className="text-muted">UTR: <code>{trackedDonation.utrNumber}</code></div>
+                    <div className="text-muted">
+                      UTR: <code>{trackedDonation.utrNumber}</code>
+                    </div>
                   )}
                   {trackedDonation.adminNote && (
                     <div className="text-muted mt-1">Note: {trackedDonation.adminNote}</div>

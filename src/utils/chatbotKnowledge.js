@@ -302,11 +302,11 @@ export function buildLocalAnswer(rawQuery) {
     };
   }
 
-  if (q.includes("donat") || q.includes("support") || q.includes("upi") || q.includes("razorpay") || q.includes("sponsor")) {
+  if (q.includes("donat") || q.includes("support") || q.includes("upi") || q.includes("sponsor")) {
     return {
       reply:
-        "You can support Srikanth’s software development via the Developer Support page (/donate). It supports automated Razorpay checkout (UPI, Cards, NetBanking) and direct UPI payments from ₹1 upwards.",
-      suggestedLinks: [{ label: "Support / Donate", path: "/donate" }],
+        "You can support Srikanth’s open-source and product development on the Developer Support page (/donate) with 0% platform fees — either via GitHub Sponsors (github.com/sponsors/Srikanthy12866, one-time or monthly with automatic verification) or Direct UPI (from ₹1 upwards).",
+      suggestedLinks: [{ label: "Support / Sponsor", path: "/donate" }],
       followUpQuestions: [
         "What products has Srikanth built?",
         "Who is Srikanth Yepalagunta?",
