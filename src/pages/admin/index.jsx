@@ -2742,10 +2742,13 @@ export const AdminDashboard = () => {
                 {aiHealth?.status === "UP" && (
                   <>
                     <Badge bg={aiHealth.llmConfigured ? "info" : "warning"}>
-                      Provider: {aiHealth.aiProvider} {aiHealth.llmConfigured ? "(Gemini Ready)" : "(Heuristic)"}
+                      Code Gen: {aiHealth.llmConfigured ? `${aiHealth.aiProvider} (ACTIVE)` : "Heuristic Only"}
                     </Badge>
-                    <Badge bg={aiHealth.sandboxEnabled ? "success" : "secondary"}>
-                      Sandbox Tests: {aiHealth.sandboxEnabled ? "ENABLED" : "DISABLED"}
+                    <Badge bg={aiHealth.githubConfigured ? "success" : "warning"}>
+                      Git Workspace: {aiHealth.githubConfigured ? "GitHub Clone READY" : "No Token"}
+                    </Badge>
+                    <Badge bg={aiHealth.sandboxEnabled || aiHealth.githubConfigured ? "success" : "secondary"}>
+                      Tests: {aiHealth.sandboxEnabled ? "Local + GitHub CI" : aiHealth.githubConfigured ? "GitHub Actions CI" : "DISABLED"}
                     </Badge>
                   </>
                 )}
@@ -2820,6 +2823,27 @@ export const AdminDashboard = () => {
 
                       <div className="fw-semibold mb-1">{run.summary || "AI Analysis"}</div>
                       <p className="small text-muted mb-2">{run.diagnosis}</p>
+                      {run.repositoryName && run.branchName && (
+                        <div className="d-flex align-items-center gap-2 flex-wrap mb-2 small">
+                          <span className="text-muted fw-semibold">Affected Repos &amp; Live Branches:</span>
+                          {run.repositoryName
+                            .split(",")
+                            .map((r) => r.trim())
+                            .filter(Boolean)
+                            .map((repo) => (
+                              <a
+                                key={repo}
+                                href={`https://github.com/Srikanthy12866/${encodeURIComponent(repo)}/tree/${encodeURIComponent(run.branchName)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn btn-outline-info btn-sm py-0 px-2"
+                              >
+                                <FiGitBranch size={11} className="me-1" />
+                                {repo}:{run.branchName}
+                              </a>
+                            ))}
+                        </div>
+                      )}
                       {run.errorMessage && (
                         <Alert variant="danger" className="py-2 px-3 small mb-2">
                           <strong>Failure Reason:</strong> {run.errorMessage}
@@ -3031,7 +3055,15 @@ export const AdminDashboard = () => {
                   <h6 className="fw-bold mb-1">Repository Branches, Pull Requests &amp; Diffs</h6>
                   {inspectedAiPatches.length > 0 ? (
                     <div className="d-flex flex-column gap-3">
-                      {inspectedAiPatches.map((patch) => (
+                      {inspectedAiPatches.map((patch) => {
+                        let filesList = [];
+                        try {
+                          const parsed = patch.changedFilesJson ? JSON.parse(patch.changedFilesJson) : [];
+                          if (Array.isArray(parsed)) filesList = parsed;
+                        } catch {
+                          filesList = [];
+                        }
+                        return (
                         <div key={patch.id} className="p-2 border rounded">
                           <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 small mb-1">
                             <div>
@@ -3057,6 +3089,16 @@ export const AdminDashboard = () => {
                                   {patch.deployStatus}
                                 </Badge>
                               )}
+                              {patch.repositoryName && patch.branchName && (
+                                <a
+                                  href={`https://github.com/Srikanthy12866/${encodeURIComponent(patch.repositoryName)}/tree/${encodeURIComponent(patch.branchName)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="btn btn-outline-secondary btn-sm py-0 px-2"
+                                >
+                                  View Branch
+                                </a>
+                              )}
                               {patch.pullRequestUrl && (
                                 <a
                                   href={patch.pullRequestUrl}
@@ -3069,17 +3111,40 @@ export const AdminDashboard = () => {
                               )}
                             </div>
                           </div>
+                          {filesList.length > 0 && (
+                            <div className="small mb-1">
+                              <span className="text-muted">Changed files ({filesList.length}): </span>
+                              {filesList.map((f) => (
+                                <code key={f} className="me-2">{f}</code>
+                              ))}
+                            </div>
+                          )}
                           {patch.deployDetail && (
                             <div className="small text-muted mb-1">{patch.deployDetail}</div>
                           )}
                           <pre
                             className="p-2 rounded border small mb-0"
-                            style={{ maxHeight: 240, overflow: "auto", fontSize: "0.75rem" }}
+                            style={{ maxHeight: 260, overflow: "auto", fontSize: "0.75rem" }}
                           >
-                            {patch.diffContent}
+                            {(patch.diffContent || "").split("\n").map((line, idx) => {
+                              const isAdd = line.startsWith("+") && !line.startsWith("+++");
+                              const isDel = line.startsWith("-") && !line.startsWith("---");
+                              const isHunk = line.startsWith("@@");
+                              return (
+                                <div
+                                  key={idx}
+                                  style={{
+                                    color: isAdd ? "#22c55e" : isDel ? "#ef4444" : isHunk ? "#38bdf8" : undefined,
+                                  }}
+                                >
+                                  {line}
+                                </div>
+                              );
+                            })}
                           </pre>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : inspectedAiDiff ? (
                     <>
