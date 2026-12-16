@@ -130,6 +130,7 @@ export const AdminDashboard = () => {
   const [inspectedAiRun, setInspectedAiRun] = useState(null);
   const [inspectedAiDiff, setInspectedAiDiff] = useState(null);
   const [inspectedAiTests, setInspectedAiTests] = useState([]);
+  const [inspectedAiEvents, setInspectedAiEvents] = useState([]);
   const [loadingAiInspect, setLoadingAiInspect] = useState(false);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState({ show: false, variant: "info", message: "" });
@@ -714,15 +715,20 @@ export const AdminDashboard = () => {
     setInspectedAiRun(run);
     setInspectedAiDiff(null);
     setInspectedAiTests([]);
+    setInspectedAiEvents([]);
     setLoadingAiInspect(true);
     try {
-      const [diffRes, testsRes] = await Promise.all([
+      const [diffRes, testsRes, eventsRes] = await Promise.all([
         authService.authorizedFetch(
           `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/diff`,
           { method: "GET" }
         ).catch(() => null),
         authService.authorizedFetch(
           `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/tests`,
+          { method: "GET" }
+        ).catch(() => null),
+        authService.authorizedFetch(
+          `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/events`,
           { method: "GET" }
         ).catch(() => null),
       ]);
@@ -733,10 +739,57 @@ export const AdminDashboard = () => {
         const tList = await safeParseJson(testsRes);
         setInspectedAiTests(Array.isArray(tList) ? tList : []);
       }
+      if (eventsRes && eventsRes.ok) {
+        const eList = await safeParseJson(eventsRes);
+        setInspectedAiEvents(Array.isArray(eList) ? eList : []);
+      }
     } finally {
       setLoadingAiInspect(false);
     }
   };
+
+  const activeAiRuns = useMemo(
+    () =>
+      aiRuns.filter((r) =>
+        ["PENDING", "ANALYZING", "CODE_GENERATED", "TESTING"].includes((r.status || "").toUpperCase())
+      ),
+    [aiRuns]
+  );
+
+  useEffect(() => {
+    if (!session?.isAdmin) return undefined;
+    if (activeAiRuns.length === 0 && !inspectedAiRun && !busyAiTicketId) return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const runsRes = await authService.authorizedFetch(`${contactConfig.adminAiEndpoint}/runs`, {
+          method: "GET",
+        });
+        if (runsRes && runsRes.ok) {
+          const runsList = await safeParseJson(runsRes);
+          if (Array.isArray(runsList)) {
+            setAiRuns(runsList);
+            if (inspectedAiRun) {
+              const updated = runsList.find((r) => r.id === inspectedAiRun.id);
+              if (updated) setInspectedAiRun(updated);
+            }
+          }
+        }
+        if (inspectedAiRun?.id && inspectedAiRun?.ticketId) {
+          const evRes = await authService.authorizedFetch(
+            `${contactConfig.adminAiEndpoint}/tickets/${inspectedAiRun.ticketId}/runs/${inspectedAiRun.id}/events`,
+            { method: "GET" }
+          );
+          if (evRes && evRes.ok) {
+            const evList = await safeParseJson(evRes);
+            if (Array.isArray(evList)) setInspectedAiEvents(evList);
+          }
+        }
+      } catch {
+        // Non-blocking poll
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [session?.isAdmin, activeAiRuns.length, inspectedAiRun, busyAiTicketId]);
 
   const handleAiDecision = async (run, action) => {
     if (!run?.id || !run?.ticketId) return;
@@ -1653,6 +1706,30 @@ export const AdminDashboard = () => {
                         {ticket.resolvedVersion && (
                           <Badge bg="success">Resolved in {ticket.resolvedVersion}</Badge>
                         )}
+                        {(() => {
+                          const latestRun = aiRuns.find((r) => r.ticketId === ticket.id);
+                          if (!latestRun) return null;
+                          const isWorking = ["PENDING", "ANALYZING", "CODE_GENERATED", "TESTING"].includes(
+                            latestRun.status
+                          );
+                          return (
+                            <Badge
+                              bg={
+                                isWorking
+                                  ? "primary"
+                                  : latestRun.status === "RESOLVED" || latestRun.status === "VERIFIED"
+                                  ? "success"
+                                  : latestRun.status === "APPROVAL_REQUIRED"
+                                  ? "warning"
+                                  : latestRun.status === "FAILED" || latestRun.status === "REJECTED"
+                                  ? "danger"
+                                  : "secondary"
+                              }
+                            >
+                              {isWorking ? `AI Working: ${latestRun.status}` : `AI: ${latestRun.status}`}
+                            </Badge>
+                          );
+                        })()}
                       </div>
                       <Badge bg={ticket.status === "RESOLVED" || ticket.status === "CLOSED" ? "success" : "primary"}>
                         {ticket.status || "OPEN"}
@@ -2553,9 +2630,17 @@ export const AdminDashboard = () => {
                 <FiCpu /> Autonomous AI Approvals ({aiRuns.length})
               </h5>
               <div className="d-flex align-items-center gap-2 flex-wrap small">
-                <Badge bg={aiHealth?.status === "UP" ? "success" : "secondary"}>
-                  Agent: {aiHealth?.status || "OFFLINE"}
-                </Badge>
+                {activeAiRuns.length > 0 || busyAiTicketId ? (
+                  <Badge bg="primary" className="d-inline-flex align-items-center gap-1">
+                    <Spinner animation="border" size="sm" style={{ width: "0.7rem", height: "0.7rem" }} />
+                    Working on {activeAiRuns[0]?.ticketCode || "Issue"} (
+                    {activeAiRuns[0]?.status || "ANALYZING"})
+                  </Badge>
+                ) : (
+                  <Badge bg={aiHealth?.status === "UP" ? "success" : "secondary"}>
+                    Agent: {aiHealth?.status === "UP" ? "IDLE / READY" : "OFFLINE"}
+                  </Badge>
+                )}
                 {aiHealth?.status === "UP" && (
                   <>
                     <Badge bg={aiHealth.llmConfigured ? "info" : "warning"}>
@@ -2618,7 +2703,7 @@ export const AdminDashboard = () => {
                           variant="outline-primary"
                           onClick={() => handleInspectAiRun(run)}
                         >
-                          <FiEye className="me-1" /> Inspect Diff &amp; Tests
+                          <FiEye className="me-1" /> Inspect Logs, Diff &amp; Tests
                         </Button>
                       </div>
 
@@ -2736,6 +2821,30 @@ export const AdminDashboard = () => {
               </div>
             ) : (
               <div className="d-flex flex-column gap-3">
+                <div>
+                  <h6 className="fw-bold mb-1">Agent Activity Logs ({inspectedAiEvents.length})</h6>
+                  {inspectedAiEvents.length === 0 ? (
+                    <div className="small text-muted">No activity logs recorded yet.</div>
+                  ) : (
+                    <div
+                      className="d-flex flex-column gap-1 p-2 border rounded small"
+                      style={{ maxHeight: 200, overflow: "auto" }}
+                    >
+                      {inspectedAiEvents.map((ev) => (
+                        <div key={ev.id} className="d-flex align-items-start gap-2">
+                          <span className="text-muted text-nowrap" style={{ fontSize: "0.72rem" }}>
+                            {ev.createdAt ? new Date(ev.createdAt).toLocaleTimeString() : ""}
+                          </span>
+                          <Badge bg="secondary" style={{ fontSize: "0.68rem" }}>
+                            {ev.eventType}
+                          </Badge>
+                          <span>{ev.message}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div>
                   <h6 className="fw-bold mb-1">Test Results ({inspectedAiTests.length})</h6>
                   {inspectedAiTests.length === 0 ? (
