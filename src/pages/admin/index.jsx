@@ -127,6 +127,7 @@ export const AdminDashboard = () => {
   const [busyAiRunId, setBusyAiRunId] = useState(null);
   const [busyAiTicketId, setBusyAiTicketId] = useState(null);
   const [aiCommentDrafts, setAiCommentDrafts] = useState({});
+  const [aiExtraInfoDrafts, setAiExtraInfoDrafts] = useState({});
   const [inspectedAiRun, setInspectedAiRun] = useState(null);
   const [inspectedAiDiff, setInspectedAiDiff] = useState(null);
   const [inspectedAiTests, setInspectedAiTests] = useState([]);
@@ -639,6 +640,41 @@ export const AdminDashboard = () => {
     }
   };
 
+  const handleProvideAiInfo = async (run) => {
+    if (!run?.id || !run?.ticketId) return;
+    const info = (aiExtraInfoDrafts[run.id] || "").trim();
+    if (!info) {
+      setBanner({ show: true, variant: "warning", message: "Please enter the requested information before re-running AI." });
+      return;
+    }
+    setBusyAiRunId(run.id);
+    try {
+      const res = await authService.authorizedFetch(
+        `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/retry`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ additionalInfo: info }),
+        }
+      );
+      const created = await safeParseJson(res);
+      if (!res.ok) {
+        throw new Error(extractApiErrorMessage(created, "Failed to submit information to AI agent.", res.status));
+      }
+      setAiRuns((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+      setAiExtraInfoDrafts((prev) => ({ ...prev, [run.id]: "" }));
+      setBanner({
+        show: true,
+        variant: "info",
+        message: `Provided requested information. New AI Run #${created.id} finished with status ${created.status}.`,
+      });
+    } catch (err) {
+      setBanner({ show: true, variant: "danger", message: err.message || "Failed to provide info to AI." });
+    } finally {
+      setBusyAiRunId(null);
+    }
+  };
+
   const handleVerifyDonation = async (donation, approved) => {
     if (!donation?.id) return;
     setBusyDonationId(donation.id);
@@ -811,8 +847,12 @@ export const AdminDashboard = () => {
       if (!res.ok) {
         throw new Error(extractApiErrorMessage(updated, `Failed to ${action} AI run.`, res.status));
       }
-      setAiRuns((prev) => prev.map((r) => (r.id === run.id ? updated : r)));
-      if (inspectedAiRun?.id === run.id) setInspectedAiRun(updated);
+      if (action === "retry") {
+        setAiRuns((prev) => [updated, ...prev.filter((r) => r.id !== updated.id)]);
+      } else {
+        setAiRuns((prev) => prev.map((r) => (r.id === run.id ? updated : r)));
+      }
+      if (inspectedAiRun?.id === run.id || inspectedAiRun?.id === updated.id) setInspectedAiRun(updated);
       setBanner({
         show: true,
         variant: action === "reject" ? "warning" : "success",
@@ -2737,6 +2777,46 @@ export const AdminDashboard = () => {
                           </Button>
                         </div>
                       )}
+
+                      {run.status === "NEEDS_INFORMATION" && (() => {
+                        let missingList = [];
+                        try {
+                          const parsed = run.missingInformationJson ? JSON.parse(run.missingInformationJson) : [];
+                          if (Array.isArray(parsed)) missingList = parsed;
+                        } catch {
+                          missingList = [];
+                        }
+                        return (
+                          <div className="p-3 rounded border border-warning mb-2 small">
+                            <div className="fw-bold text-warning mb-1">AI Needs More Information:</div>
+                            {missingList.length > 0 && (
+                              <ul className="mb-2 ps-3">
+                                {missingList.map((item, idx) => (
+                                  <li key={idx}>{item}</li>
+                                ))}
+                              </ul>
+                            )}
+                            <textarea
+                              rows={2}
+                              className="form-control form-control-sm mb-2"
+                              placeholder="Provide the missing details, error logs, steps to reproduce, or file paths for AI..."
+                              value={aiExtraInfoDrafts[run.id] || ""}
+                              onChange={(e) =>
+                                setAiExtraInfoDrafts((prev) => ({ ...prev, [run.id]: e.target.value }))
+                              }
+                            />
+                            <Button
+                              size="sm"
+                              variant="warning"
+                              disabled={busyAiRunId === run.id}
+                              onClick={() => handleProvideAiInfo(run)}
+                            >
+                              {busyAiRunId === run.id && <Spinner animation="border" size="sm" className="me-1" />}
+                              Provide Info &amp; Re-run AI
+                            </Button>
+                          </div>
+                        );
+                      })()}
 
                       {isPendingReview && (
                         <div className="d-flex gap-2 align-items-center flex-wrap mt-2">
