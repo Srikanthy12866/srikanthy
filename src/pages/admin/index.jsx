@@ -1686,7 +1686,15 @@ export const AdminDashboard = () => {
               <div className="text-center py-5 text-muted">No tickets match the selected filters.</div>
             ) : (
               <div className="d-flex flex-column gap-3">
-                {filteredTickets.map((ticket) => (
+                {filteredTickets.map((ticket) => {
+                  const latestRun = aiRuns.find((r) => r.ticketId === ticket.id);
+                  const isWorking = Boolean(
+                    latestRun && ["PENDING", "ANALYZING", "CODE_GENERATED", "TESTING"].includes(latestRun.status)
+                  );
+                  const isAssignedToAi =
+                    busyAiTicketId === ticket.id ||
+                    Boolean(latestRun && !["FAILED", "CANCELLED", "REJECTED", "RESOLVED"].includes(latestRun.status));
+                  return (
                   <div
                     key={ticket.id}
                     className={`admin-ticket-item ${ticket.highlighted ? "is-highlighted" : ""}`}
@@ -1706,30 +1714,23 @@ export const AdminDashboard = () => {
                         {ticket.resolvedVersion && (
                           <Badge bg="success">Resolved in {ticket.resolvedVersion}</Badge>
                         )}
-                        {(() => {
-                          const latestRun = aiRuns.find((r) => r.ticketId === ticket.id);
-                          if (!latestRun) return null;
-                          const isWorking = ["PENDING", "ANALYZING", "CODE_GENERATED", "TESTING"].includes(
-                            latestRun.status
-                          );
-                          return (
-                            <Badge
-                              bg={
-                                isWorking
-                                  ? "primary"
-                                  : latestRun.status === "RESOLVED" || latestRun.status === "VERIFIED"
-                                  ? "success"
-                                  : latestRun.status === "APPROVAL_REQUIRED"
-                                  ? "warning"
-                                  : latestRun.status === "FAILED" || latestRun.status === "REJECTED"
-                                  ? "danger"
-                                  : "secondary"
-                              }
-                            >
-                              {isWorking ? `AI Working: ${latestRun.status}` : `AI: ${latestRun.status}`}
-                            </Badge>
-                          );
-                        })()}
+                        {latestRun && (
+                          <Badge
+                            bg={
+                              isWorking
+                                ? "primary"
+                                : latestRun.status === "RESOLVED" || latestRun.status === "VERIFIED"
+                                ? "success"
+                                : latestRun.status === "APPROVAL_REQUIRED"
+                                ? "warning"
+                                : latestRun.status === "FAILED" || latestRun.status === "REJECTED"
+                                ? "danger"
+                                : "secondary"
+                            }
+                          >
+                            {isWorking ? `AI Working: ${latestRun.status}` : `AI: ${latestRun.status}`}
+                          </Badge>
+                        )}
                       </div>
                       <Badge bg={ticket.status === "RESOLVED" || ticket.status === "CLOSED" ? "success" : "primary"}>
                         {ticket.status || "OPEN"}
@@ -1750,6 +1751,7 @@ export const AdminDashboard = () => {
                         <select
                           className="form-select form-select-sm"
                           style={{ width: "auto" }}
+                          disabled={isAssignedToAi}
                           value={highlightLabelDrafts[ticket.id] || ticket.highlightLabel || "TOP_ISSUE"}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -1767,7 +1769,7 @@ export const AdminDashboard = () => {
                         <Button
                           size="sm"
                           variant={ticket.highlighted ? "warning" : "outline-warning"}
-                          disabled={busyTicketId === ticket.id}
+                          disabled={busyTicketId === ticket.id || isAssignedToAi}
                           onClick={() => handleToggleHighlight(ticket, !ticket.highlighted)}
                         >
                           {busyTicketId === ticket.id ? (
@@ -1785,6 +1787,7 @@ export const AdminDashboard = () => {
                           style={{ width: "120px" }}
                           placeholder="Resolved ver"
                           maxLength={40}
+                          disabled={isAssignedToAi}
                           value={versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? ""}
                           onChange={(e) =>
                             setVersionDrafts((prev) => ({ ...prev, [ticket.id]: e.target.value }))
@@ -1794,6 +1797,7 @@ export const AdminDashboard = () => {
                         <select
                           className="form-select form-select-sm"
                           style={{ width: "auto" }}
+                          disabled={isAssignedToAi}
                           value={statusDrafts[ticket.id] || ticket.status || "OPEN"}
                           onChange={(e) =>
                             setStatusDrafts((prev) => ({ ...prev, [ticket.id]: e.target.value }))
@@ -1810,6 +1814,7 @@ export const AdminDashboard = () => {
                           variant="primary"
                           disabled={
                             busyTicketId === ticket.id ||
+                            isAssignedToAi ||
                             ((statusDrafts[ticket.id] || ticket.status) === ticket.status &&
                               (versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? "") ===
                               (ticket.resolvedVersion ?? ""))
@@ -1822,20 +1827,25 @@ export const AdminDashboard = () => {
                         <Button
                           size="sm"
                           variant="outline-info"
-                          disabled={busyAiTicketId === ticket.id}
+                          disabled={busyAiTicketId === ticket.id || isAssignedToAi}
                           onClick={() => handleTriggerAiForTicket(ticket)}
                         >
-                          {busyAiTicketId === ticket.id ? (
+                          {busyAiTicketId === ticket.id || isWorking ? (
                             <Spinner animation="border" size="sm" className="me-1" />
                           ) : (
                             <FiCpu className="me-1" />
                           )}
-                          {busyAiTicketId === ticket.id ? "Running AI…" : "Run AI Fix"}
+                          {busyAiTicketId === ticket.id
+                            ? "Running AI…"
+                            : isAssignedToAi
+                            ? "Assigned to AI"
+                            : "Run AI Fix"}
                         </Button>
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
