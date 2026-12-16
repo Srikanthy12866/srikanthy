@@ -37,6 +37,9 @@ import {
   FiChevronRight,
   FiChevronsRight,
   FiHeart,
+  FiCpu,
+  FiGitBranch,
+  FiX,
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
 import { authService, formatLastSeen, ADMIN_ASSET_CATALOG, CLIENT_ASSET_CATALOG } from "../../utils/authService";
@@ -69,6 +72,7 @@ const ADMIN_SECTION_META = {
   chat: { title: "Direct Chat", subtitle: "Communicate directly with users." },
   grievances: { title: "Grievances", subtitle: "Review filed grievances and dispatch official email resolutions." },
   donations: { title: "Developer Donations (UPI)", subtitle: "Verify submitted UPI UTR references against your bank statement and issue donor receipts." },
+  ai: { title: "Autonomous AI Approvals", subtitle: "Inspect AI-generated branch fixes, test results, and approve or reject Medium/High-risk changes." },
 };
 
 export const AdminDashboard = () => {
@@ -76,7 +80,7 @@ export const AdminDashboard = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [session, setSession] = useState(() => authService.getSession());
-  const allowedTabs = ["overview", "tickets", "users", "contacts", "chat", "grievances", "donations"];
+  const allowedTabs = ["overview", "tickets", "users", "contacts", "chat", "grievances", "donations", "ai"];
   const routeSection = section || searchParams.get("tab") || "overview";
   const activeTab = allowedTabs.includes(routeSection) ? routeSection : "overview";
 
@@ -118,6 +122,15 @@ export const AdminDashboard = () => {
   const [donations, setDonations] = useState([]);
   const [donationNoteDrafts, setDonationNoteDrafts] = useState({});
   const [busyDonationId, setBusyDonationId] = useState(null);
+  const [aiRuns, setAiRuns] = useState([]);
+  const [aiHealth, setAiHealth] = useState(null);
+  const [busyAiRunId, setBusyAiRunId] = useState(null);
+  const [busyAiTicketId, setBusyAiTicketId] = useState(null);
+  const [aiCommentDrafts, setAiCommentDrafts] = useState({});
+  const [inspectedAiRun, setInspectedAiRun] = useState(null);
+  const [inspectedAiDiff, setInspectedAiDiff] = useState(null);
+  const [inspectedAiTests, setInspectedAiTests] = useState([]);
+  const [loadingAiInspect, setLoadingAiInspect] = useState(false);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState({ show: false, variant: "info", message: "" });
 
@@ -183,8 +196,8 @@ export const AdminDashboard = () => {
           const assets = Array.isArray(u.assetAccess)
             ? u.assetAccess
             : Array.isArray(u.permissions)
-            ? u.permissions
-            : [];
+              ? u.permissions
+              : [];
           drafts[u.id] = { roles, assetAccess: assets };
         });
         setUserAccessDrafts(drafts);
@@ -203,13 +216,15 @@ export const AdminDashboard = () => {
       setBanner({ show: false, variant: "info", message: "" });
     }
     try {
-      const [dashRes, ticketsRes, contactsRes, authRes, grievancesRes, donationsRes] = await Promise.all([
+      const [dashRes, ticketsRes, contactsRes, authRes, grievancesRes, donationsRes, aiRunsRes, aiHealthRes] = await Promise.all([
         authService.authorizedFetch(contactConfig.adminDashboardEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.adminTicketsEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.apiEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.adminAuthOverviewEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.adminGrievancesEndpoint, { method: "GET" }),
         authService.authorizedFetch(`${contactConfig.donationsEndpoint}/admin/all`, { method: "GET" }).catch(() => null),
+        authService.authorizedFetch(`${contactConfig.adminAiEndpoint}/runs`, { method: "GET" }).catch(() => null),
+        authService.authorizedFetch(`${contactConfig.adminAiEndpoint}/health`, { method: "GET" }).catch(() => null),
       ]);
 
       if (dashRes.status === 401 || ticketsRes.status === 401) {
@@ -251,8 +266,8 @@ export const AdminDashboard = () => {
           const assets = Array.isArray(u.assetAccess)
             ? u.assetAccess
             : Array.isArray(u.permissions)
-            ? u.permissions
-            : [];
+              ? u.permissions
+              : [];
           drafts[u.id] = { roles, assetAccess: assets };
         });
         setUserAccessDrafts(drafts);
@@ -264,6 +279,14 @@ export const AdminDashboard = () => {
       if (donationsRes && donationsRes.ok) {
         const dList = await safeParseJson(donationsRes);
         setDonations(Array.isArray(dList) ? dList : Array.isArray(dList?.value) ? dList.value : []);
+      }
+      if (aiRunsRes && aiRunsRes.ok) {
+        const runsList = await safeParseJson(aiRunsRes);
+        setAiRuns(Array.isArray(runsList) ? runsList : Array.isArray(runsList?.value) ? runsList.value : []);
+      }
+      if (aiHealthRes && aiHealthRes.ok) {
+        const healthData = await safeParseJson(aiHealthRes);
+        setAiHealth(healthData);
       }
     } catch (err) {
       setBanner({
@@ -504,12 +527,12 @@ export const AdminDashboard = () => {
         prev.map((t) =>
           t.id === ticket.id
             ? {
-                ...t,
-                highlighted: updated.highlighted,
-                highlightLabel: updated.highlightLabel,
-                highlightedAt: updated.highlightedAt,
-                resolvedVersion: updated.resolvedVersion,
-              }
+              ...t,
+              highlighted: updated.highlighted,
+              highlightLabel: updated.highlightLabel,
+              highlightedAt: updated.highlightedAt,
+              resolvedVersion: updated.resolvedVersion,
+            }
             : t
         )
       );
@@ -644,6 +667,108 @@ export const AdminDashboard = () => {
       setBanner({ show: true, variant: "danger", message: err.message || "Error updating donation." });
     } finally {
       setBusyDonationId(null);
+    }
+  };
+
+  const handleTriggerAiForTicket = async (ticket) => {
+    if (!ticket?.id) return;
+    setBusyAiTicketId(ticket.id);
+    try {
+      const res = await authService.authorizedFetch(
+        `${contactConfig.adminAiEndpoint}/tickets/${encodeURIComponent(String(ticket.id))}/runs?async=false`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ticketCode: ticket.ticketCode,
+            appSource: ticket.appSource,
+            title: ticket.title,
+            description: ticket.description,
+            priority: ticket.priority,
+            systemInfo: ticket.systemInfo,
+            idempotencyKey: `manual-${ticket.id}-${Date.now()}`,
+          }),
+        }
+      );
+      const data = await safeParseJson(res);
+      if (!res.ok) {
+        throw new Error(extractApiErrorMessage(data, "Unable to run AI agent for ticket.", res.status));
+      }
+      setAiRuns((prev) => [data, ...prev.filter((r) => r.id !== data.id)]);
+      setBanner({
+        show: true,
+        variant: data.status === "RESOLVED" ? "success" : "info",
+        message: `AI Run #${data.id} for ${ticket.ticketCode} finished with status ${data.status}${data.branchName ? ` on branch ${data.branchName}` : ""
+          }.`,
+      });
+      setActiveTab("ai");
+    } catch (err) {
+      setBanner({ show: true, variant: "danger", message: err.message || "AI agent execution failed." });
+    } finally {
+      setBusyAiTicketId(null);
+    }
+  };
+
+  const handleInspectAiRun = async (run) => {
+    if (!run?.id || !run?.ticketId) return;
+    setInspectedAiRun(run);
+    setInspectedAiDiff(null);
+    setInspectedAiTests([]);
+    setLoadingAiInspect(true);
+    try {
+      const [diffRes, testsRes] = await Promise.all([
+        authService.authorizedFetch(
+          `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/diff`,
+          { method: "GET" }
+        ).catch(() => null),
+        authService.authorizedFetch(
+          `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/tests`,
+          { method: "GET" }
+        ).catch(() => null),
+      ]);
+      if (diffRes && diffRes.ok) {
+        setInspectedAiDiff(await safeParseJson(diffRes));
+      }
+      if (testsRes && testsRes.ok) {
+        const tList = await safeParseJson(testsRes);
+        setInspectedAiTests(Array.isArray(tList) ? tList : []);
+      }
+    } finally {
+      setLoadingAiInspect(false);
+    }
+  };
+
+  const handleAiDecision = async (run, action) => {
+    if (!run?.id || !run?.ticketId) return;
+    setBusyAiRunId(run.id);
+    try {
+      const comment = (aiCommentDrafts[run.id] || "").trim();
+      const res = await authService.authorizedFetch(
+        `${contactConfig.adminAiEndpoint}/tickets/${run.ticketId}/runs/${run.id}/${action}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            reviewerEmail: session?.user?.email || "srikanthy12866@gmail.com",
+            comment: comment || `Admin ${action} action from Admin Panel`,
+          }),
+        }
+      );
+      const updated = await safeParseJson(res);
+      if (!res.ok) {
+        throw new Error(extractApiErrorMessage(updated, `Failed to ${action} AI run.`, res.status));
+      }
+      setAiRuns((prev) => prev.map((r) => (r.id === run.id ? updated : r)));
+      if (inspectedAiRun?.id === run.id) setInspectedAiRun(updated);
+      setBanner({
+        show: true,
+        variant: action === "reject" ? "warning" : "success",
+        message: `AI Run #${run.id} (${run.ticketCode || `#${run.ticketId}`}) updated to ${updated.status}.`,
+      });
+    } catch (err) {
+      setBanner({ show: true, variant: "danger", message: err.message || `Failed to ${action} AI run.` });
+    } finally {
+      setBusyAiRunId(null);
     }
   };
 
@@ -1171,10 +1296,10 @@ export const AdminDashboard = () => {
                           : "Sending Reset Code…"
                         : "Verifying Administrator Credentials…"
                       : adminResetMode
-                      ? adminResetOtpStep
-                        ? "Reset Password"
-                        : "Send Reset Code"
-                      : "Login as Admin"}
+                        ? adminResetOtpStep
+                          ? "Reset Password"
+                          : "Send Reset Code"
+                        : "Login as Admin"}
                   </Button>
                 </form>
 
@@ -1610,12 +1735,25 @@ export const AdminDashboard = () => {
                             busyTicketId === ticket.id ||
                             ((statusDrafts[ticket.id] || ticket.status) === ticket.status &&
                               (versionDrafts[ticket.id] ?? ticket.resolvedVersion ?? "") ===
-                                (ticket.resolvedVersion ?? ""))
+                              (ticket.resolvedVersion ?? ""))
                           }
                           onClick={() => handleUpdateStatus(ticket.id)}
                         >
                           {busyTicketId === ticket.id && <Spinner animation="border" size="sm" className="me-1" />}
                           {busyTicketId === ticket.id ? "Saving…" : "Save Status"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline-info"
+                          disabled={busyAiTicketId === ticket.id}
+                          onClick={() => handleTriggerAiForTicket(ticket)}
+                        >
+                          {busyAiTicketId === ticket.id ? (
+                            <Spinner animation="border" size="sm" className="me-1" />
+                          ) : (
+                            <FiCpu className="me-1" />
+                          )}
+                          {busyAiTicketId === ticket.id ? "Running AI…" : "Run AI Fix"}
                         </Button>
                       </div>
                     </div>
@@ -2028,9 +2166,9 @@ export const AdminDashboard = () => {
                           {filteredUsers.length === 0
                             ? "0 of 0"
                             : `${(safeUserPage - 1) * userRowsPerPage + 1}–${Math.min(
-                                safeUserPage * userRowsPerPage,
-                                filteredUsers.length
-                              )} of ${filteredUsers.length}`}
+                              safeUserPage * userRowsPerPage,
+                              filteredUsers.length
+                            )} of ${filteredUsers.length}`}
                         </div>
                         <div className="d-flex align-items-center gap-1">
                           <button
@@ -2171,8 +2309,8 @@ export const AdminDashboard = () => {
                           {busyContactId === msg.id
                             ? "Processing…"
                             : isAccepted
-                            ? "Added / Accepted"
-                            : "Add (Accept Proposal)"}
+                              ? "Added / Accepted"
+                              : "Add (Accept Proposal)"}
                         </Button>
                         <Button
                           size="sm"
@@ -2340,10 +2478,10 @@ export const AdminDashboard = () => {
                             d.status === "VERIFIED"
                               ? "success"
                               : d.status === "UTR_SUBMITTED"
-                              ? "warning"
-                              : d.status === "REJECTED"
-                              ? "danger"
-                              : "secondary"
+                                ? "warning"
+                                : d.status === "REJECTED"
+                                  ? "danger"
+                                  : "secondary"
                           }
                         >
                           {d.status}
@@ -2404,6 +2542,232 @@ export const AdminDashboard = () => {
             )}
           </div>
         )}
+
+        {/* ============================================================
+            TAB 8: AUTONOMOUS AI AGENT APPROVALS & CODE BRANCHES
+        ============================================================ */}
+        {activeTab === "ai" && (
+          <div className="admin-panel">
+            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+              <h5 className="admin-panel-title mb-0">
+                <FiCpu /> Autonomous AI Approvals ({aiRuns.length})
+              </h5>
+              <div className="d-flex align-items-center gap-2 flex-wrap small">
+                <Badge bg={aiHealth?.status === "UP" ? "success" : "secondary"}>
+                  Agent: {aiHealth?.status || "OFFLINE"}
+                </Badge>
+                {aiHealth?.status === "UP" && (
+                  <>
+                    <Badge bg={aiHealth.llmConfigured ? "info" : "warning"}>
+                      Provider: {aiHealth.aiProvider} {aiHealth.llmConfigured ? "(Gemini Ready)" : "(Heuristic)"}
+                    </Badge>
+                    <Badge bg={aiHealth.sandboxEnabled ? "success" : "secondary"}>
+                      Sandbox Tests: {aiHealth.sandboxEnabled ? "ENABLED" : "DISABLED"}
+                    </Badge>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {aiRuns.length === 0 ? (
+              <div className="text-center py-4 text-muted">
+                No AI runs recorded yet. Submit a ticket or click <strong>Run AI Fix</strong> on any ticket in{" "}
+                <strong>All Tickets</strong>.
+              </div>
+            ) : (
+              <div className="d-flex flex-column gap-3">
+                {aiRuns.map((run) => {
+                  const risk = (run.riskLevel || "MEDIUM").toUpperCase();
+                  const isPendingReview =
+                    run.status === "APPROVAL_REQUIRED" || run.status === "NEEDS_INFORMATION";
+                  return (
+                    <div key={run.id} className="admin-ticket-item">
+                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <div className="d-flex align-items-center gap-2 flex-wrap">
+                          <span className="admin-code-pill">
+                            {run.ticketCode || `Ticket #${run.ticketId}`} · Run #{run.id}
+                          </span>
+                          <Badge
+                            bg={
+                              risk === "HIGH" ? "danger" : risk === "MEDIUM" ? "warning" : "info"
+                            }
+                          >
+                            {risk} RISK
+                          </Badge>
+                          <Badge
+                            bg={
+                              run.status === "RESOLVED" || run.status === "VERIFIED" || run.status === "APPROVED"
+                                ? "success"
+                                : run.status === "APPROVAL_REQUIRED"
+                                  ? "warning"
+                                  : run.status === "FAILED" || run.status === "REJECTED"
+                                    ? "danger"
+                                    : "secondary"
+                            }
+                          >
+                            {run.status}
+                          </Badge>
+                          {run.branchName && (
+                            <Badge bg="dark" className="d-inline-flex align-items-center gap-1">
+                              <FiGitBranch size={11} /> {run.branchName}
+                            </Badge>
+                          )}
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline-primary"
+                          onClick={() => handleInspectAiRun(run)}
+                        >
+                          <FiEye className="me-1" /> Inspect Diff &amp; Tests
+                        </Button>
+                      </div>
+
+                      <div className="fw-semibold mb-1">{run.summary || "AI Analysis"}</div>
+                      <p className="small text-muted mb-2">{run.diagnosis}</p>
+
+                      {isPendingReview && (
+                        <div className="d-flex gap-2 align-items-center flex-wrap mt-2">
+                          <input
+                            type="text"
+                            className="form-control form-control-sm"
+                            style={{ maxWidth: 280 }}
+                            placeholder="Approval / rejection note (optional)"
+                            value={aiCommentDrafts[run.id] || ""}
+                            onChange={(e) =>
+                              setAiCommentDrafts((prev) => ({ ...prev, [run.id]: e.target.value }))
+                            }
+                          />
+                          <Button
+                            size="sm"
+                            variant="success"
+                            disabled={busyAiRunId === run.id}
+                            onClick={() => handleAiDecision(run, "approve")}
+                          >
+                            {busyAiRunId === run.id && <Spinner animation="border" size="sm" className="me-1" />}
+                            Approve Fix
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline-danger"
+                            disabled={busyAiRunId === run.id}
+                            onClick={() => handleAiDecision(run, "reject")}
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                      )}
+
+                      {run.status === "APPROVED" && (
+                        <div className="d-flex gap-2 flex-wrap mt-2">
+                          <Button
+                            size="sm"
+                            variant="outline-info"
+                            disabled={busyAiRunId === run.id}
+                            onClick={() => handleAiDecision(run, "verify")}
+                          >
+                            Run Verification Tests
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            disabled={busyAiRunId === run.id}
+                            onClick={() => handleAiDecision(run, "resolve")}
+                          >
+                            Resolve Ticket &amp; Notify User
+                          </Button>
+                        </div>
+                      )}
+
+                      {run.status === "VERIFIED" && (
+                        <div className="mt-2">
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            disabled={busyAiRunId === run.id}
+                            onClick={() => handleAiDecision(run, "resolve")}
+                          >
+                            Resolve Ticket &amp; Notify User
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* AI Diff & Test Results Inspection Modal */}
+        <Modal
+          show={Boolean(inspectedAiRun)}
+          onHide={() => setInspectedAiRun(null)}
+          size="lg"
+          centered
+        >
+          <Modal.Header closeButton>
+            <Modal.Title className="fs-5 d-flex align-items-center gap-2">
+              <FiGitBranch /> {inspectedAiRun?.ticketCode || `Ticket #${inspectedAiRun?.ticketId}`} — Branch &amp; Test Evidence
+            </Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            {loadingAiInspect ? (
+              <div className="text-center py-4">
+                <Spinner animation="border" variant="primary" />
+                <div className="small text-muted mt-2">Loading generated diff and test logs…</div>
+              </div>
+            ) : (
+              <div className="d-flex flex-column gap-3">
+                <div>
+                  <h6 className="fw-bold mb-1">Test Results ({inspectedAiTests.length})</h6>
+                  {inspectedAiTests.length === 0 ? (
+                    <div className="small text-muted">No test runs recorded for this AI run.</div>
+                  ) : (
+                    <div className="d-flex flex-column gap-2">
+                      {inspectedAiTests.map((t) => (
+                        <div key={t.id} className="p-2 border rounded small">
+                          <div className="d-flex justify-content-between align-items-center">
+                            <strong>{t.commandKey}</strong>
+                            <Badge bg={t.status === "PASS" ? "success" : t.status === "SKIPPED" ? "secondary" : "danger"}>
+                              {t.status}
+                            </Badge>
+                          </div>
+                          {t.summary && <div className="text-muted mt-1">{t.summary}</div>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h6 className="fw-bold mb-1">Generated Patch / Diff (Separate Branch)</h6>
+                  {inspectedAiDiff ? (
+                    <>
+                      <div className="small text-muted mb-1">
+                        Branch: <code>{inspectedAiDiff.branchName}</code> · PR Status: <strong>{inspectedAiDiff.pullRequestStatus}</strong>
+                      </div>
+                      <pre
+                        className="p-2 rounded border small mb-0"
+                        style={{ maxHeight: 280, overflow: "auto", fontSize: "0.75rem" }}
+                      >
+                        {inspectedAiDiff.diffContent}
+                      </pre>
+                    </>
+                  ) : (
+                    <div className="small text-muted">
+                      No code patch generated yet for this run (diagnosis-only or awaiting Gemini API key).
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="secondary" size="sm" onClick={() => setInspectedAiRun(null)}>
+              <FiX className="me-1" /> Close
+            </Button>
+          </Modal.Footer>
+        </Modal>
 
         {/* Themed Reject Contact Inquiry Modal (Replaces window.confirm) */}
         <Modal

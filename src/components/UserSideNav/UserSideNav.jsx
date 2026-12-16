@@ -23,6 +23,7 @@ import {
   FiKey,
   FiMail,
   FiHeart,
+  FiCpu,
 } from "react-icons/fi";
 import { logotext } from "../../content_option";
 import Themetoggle from "../themetoggle";
@@ -162,6 +163,12 @@ export function UserSideNav({ session, unreadChat = 0 }) {
           label: "Donations",
           to: "/admin/donations",
           icon: FiHeart,
+        },
+        {
+          key: "admin-ai",
+          label: "AI Approvals",
+          to: "/admin/ai",
+          icon: FiCpu,
         },
       ]
     : [
