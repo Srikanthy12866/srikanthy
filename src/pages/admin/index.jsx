@@ -723,6 +723,14 @@ export const AdminDashboard = () => {
 
   const handleTriggerAiForTicket = async (ticket) => {
     if (!ticket?.id) return;
+    if (ticket.status === "RESOLVED" || ticket.status === "CLOSED") {
+      setBanner({
+        show: true,
+        variant: "warning",
+        message: `Ticket ${ticket.ticketCode} is already ${ticket.status}. Reopen it to OPEN before running AI Fix again.`,
+      });
+      return;
+    }
     setBusyAiTicketId(ticket.id);
     try {
       const res = await authService.authorizedFetch(
@@ -1782,6 +1790,8 @@ export const AdminDashboard = () => {
                   const isAssignedToAi =
                     busyAiTicketId === ticket.id ||
                     Boolean(latestRun && !["FAILED", "CANCELLED", "REJECTED", "RESOLVED"].includes(latestRun.status));
+                  const isTicketClosedOrResolved =
+                    ticket.status === "RESOLVED" || ticket.status === "CLOSED";
                   return (
                   <div
                     key={ticket.id}
@@ -1915,7 +1925,7 @@ export const AdminDashboard = () => {
                         <Button
                           size="sm"
                           variant="outline-info"
-                          disabled={busyAiTicketId === ticket.id || isAssignedToAi}
+                          disabled={busyAiTicketId === ticket.id || isAssignedToAi || isTicketClosedOrResolved}
                           onClick={() => handleTriggerAiForTicket(ticket)}
                         >
                           {busyAiTicketId === ticket.id || isWorking ? (
@@ -1925,6 +1935,8 @@ export const AdminDashboard = () => {
                           )}
                           {busyAiTicketId === ticket.id
                             ? "Running AI…"
+                            : isTicketClosedOrResolved
+                            ? `Ticket ${ticket.status}`
                             : isAssignedToAi
                             ? "Assigned to AI"
                             : "Run AI Fix"}
