@@ -2624,6 +2624,24 @@ export const AdminDashboard = () => {
 
                       <div className="fw-semibold mb-1">{run.summary || "AI Analysis"}</div>
                       <p className="small text-muted mb-2">{run.diagnosis}</p>
+                      {run.errorMessage && (
+                        <Alert variant="danger" className="py-2 px-3 small mb-2">
+                          <strong>Failure Reason:</strong> {run.errorMessage}
+                        </Alert>
+                      )}
+                      {run.status === "FAILED" && (
+                        <div className="mb-2">
+                          <Button
+                            size="sm"
+                            variant="outline-warning"
+                            disabled={busyAiRunId === run.id}
+                            onClick={() => handleAiDecision(run, "retry")}
+                          >
+                            {busyAiRunId === run.id && <Spinner animation="border" size="sm" className="me-1" />}
+                            Retry AI Run
+                          </Button>
+                        </div>
+                      )}
 
                       {isPendingReview && (
                         <div className="d-flex gap-2 align-items-center flex-wrap mt-2">
