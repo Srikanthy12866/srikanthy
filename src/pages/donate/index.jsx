@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { Container, Row, Col, Alert, Button, Badge, Spinner, Modal } from "react-bootstrap";
+import { Link } from "react-router-dom";
 import QRCode from "qrcode";
 import {
   FiHeart,
@@ -440,11 +441,11 @@ export const DonatePage = () => {
 
         <div className="donate-hero mb-4">
           <div className="donate-pill mb-2">
-            <FiHeart size={13} /> DEVELOPER SUPPORT · 0% PLATFORM FEE
+            <FiHeart size={13} /> OPEN-SOURCE &amp; SOFTWARE SUPPORT · COMMERCIAL SPONSORSHIP
           </div>
-          <h1 className="h2 fw-bold mb-1">Support My Open-Source &amp; Engineering Work</h1>
+          <h1 className="h2 fw-bold mb-1">Sponsor My Open-Source &amp; Software Engineering Work</h1>
           <p className="text-muted small mb-0">
-            Sponsor globally via GitHub Sponsors (0% fee, auto-verified) or contribute directly via Indian UPI.
+            Support ongoing software R&amp;D, hosting, and maintenance via Indian UPI / PhonePe PG or GitHub Sponsors.
           </p>
         </div>
 
@@ -819,6 +820,16 @@ export const DonatePage = () => {
             </div>
           </Col>
         </Row>
+
+        <div className="mt-4 pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
+          <span>Operated by Yepalagunta Srikanth (Software Services &amp; Open-Source Support · Hyderabad, India)</span>
+          <div className="d-flex flex-wrap gap-3">
+            <Link to="/privacy-policy">Privacy Policy</Link>
+            <Link to="/terms">Terms &amp; Conditions</Link>
+            <Link to="/refund-policy">Refund &amp; Cancellation Policy</Link>
+            <Link to="/contact">Contact</Link>
+          </div>
+        </div>
       </Container>
 
       <Modal show={showThankYouModal} onHide={() => setShowThankYouModal(false)} centered>

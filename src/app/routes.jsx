@@ -11,6 +11,7 @@ const AdminDashboard = lazy(() => import("../pages/admin").then((m) => ({ defaul
 const ChatPage = lazy(() => import("../pages/chat").then((m) => ({ default: m.ChatPage })));
 const ProfilePage = lazy(() => import("../pages/profile").then((m) => ({ default: m.ProfilePage })));
 const DonatePage = lazy(() => import("../pages/donate").then((m) => ({ default: m.DonatePage })));
+const PoliciesPage = lazy(() => import("../pages/policies").then((m) => ({ default: m.PoliciesPage })));
 
 function RouteFallback() {
   return (
@@ -44,6 +45,10 @@ function AppRoutes() {
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/donate" element={<DonatePage />} />
+          <Route path="/policies" element={<PoliciesPage />} />
+          <Route path="/privacy-policy" element={<PoliciesPage />} />
+          <Route path="/terms" element={<PoliciesPage />} />
+          <Route path="/refund-policy" element={<PoliciesPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
