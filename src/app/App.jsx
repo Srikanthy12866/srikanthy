@@ -7,6 +7,7 @@ import Headermain from "../header";
 import AnimatedCursor from "../hooks/AnimatedCursor";
 import ThemeEffects from "../components/ThemeEffects/ThemeEffects";
 import ErrorBoundary from "../components/ErrorBoundary";
+import LegalFooter from "../components/LegalFooter/LegalFooter";
 import PortfolioChatbot from "../components/PortfolioChatbot/PortfolioChatbot";
 import { startMicroserviceKeepAlive } from "../utils/healthCheck";
 import "./App.css";
@@ -70,6 +71,7 @@ export default function App() {
             <main id="main-content" tabIndex={-1}>
               <AppRoutes />
             </main>
+            <LegalFooter />
           </ScrollToTop>
           <PortfolioChatbot />
           <AnimatedCursor color={cursorColor} outerAlpha={0.18} outerSize={26} outerScale={1.6} />

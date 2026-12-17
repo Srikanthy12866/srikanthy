@@ -160,7 +160,7 @@ export function UserSideNav({ session, unreadChat = 0 }) {
         },
         {
           key: "admin-donations",
-          label: "Donations",
+          label: "Support Payments",
           to: "/admin/donations",
           icon: FiHeart,
         },
@@ -216,8 +216,8 @@ export function UserSideNav({ session, unreadChat = 0 }) {
         },
         {
           key: "donate",
-          label: "Support / Donate",
-          to: "/donate",
+          label: "Software Support",
+          to: "/support",
           icon: FiHeart,
         },
       ];

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { Container, Row, Col, Alert, Button, Badge, Spinner } from "react-bootstrap";
 import QRCode from "qrcode";
@@ -12,6 +13,7 @@ import {
   FiAlertCircle,
   FiArrowRight,
   FiGithub,
+  FiZap,
 } from "react-icons/fi";
 import { meta, contactConfig } from "../../content_option";
 import { authService } from "../../utils/authService";
@@ -33,15 +35,17 @@ const STATUS_BADGES = {
 
 function generateIdempotencyKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `don-${crypto.randomUUID()}`;
+    return `sup-${crypto.randomUUID()}`;
   }
-  return `don-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `sup-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export const DonatePage = () => {
   const session = useMemo(() => authService.getSession(), []);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [config, setConfig] = useState(null);
   const [loadingConfig, setLoadingConfig] = useState(true);
+  const [paymentMode, setPaymentMode] = useState("phonepe"); // "phonepe" | "upi"
 
   const [donorName, setDonorName] = useState(session.user?.name || "");
   const [donorEmail, setDonorEmail] = useState(session.user?.email || "");
@@ -54,6 +58,7 @@ export const DonatePage = () => {
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
 
   const [creatingIntent, setCreatingIntent] = useState(false);
+  const [verifyingPhonePe, setVerifyingPhonePe] = useState(false);
   const [intent, setIntent] = useState(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [copiedUpi, setCopiedUpi] = useState(false);
@@ -76,6 +81,7 @@ export const DonatePage = () => {
         if (!cancelled && res.ok) {
           const data = await safeParseJson(res);
           setConfig(data);
+          setPaymentMode(data?.phonePeConfigured ? "phonepe" : "upi");
         }
       } catch {
         // Handled gracefully in UI
@@ -88,6 +94,68 @@ export const DonatePage = () => {
       cancelled = true;
     };
   }, []);
+
+  // Automatically verify PhonePe order status when PhonePe redirects back to /support?phonepe_order=SUP-...
+  useEffect(() => {
+    const returnedOrder = searchParams.get("phonepe_order");
+    if (!returnedOrder) return undefined;
+
+    let cancelled = false;
+    const verifyReturnedOrder = async () => {
+      setVerifyingPhonePe(true);
+      setTrackCode(returnedOrder);
+      try {
+        const res = await fetchWithTimeout(
+          `${contactConfig.donationsEndpoint}/phonepe/status/${encodeURIComponent(returnedOrder)}`,
+          { method: "GET" },
+          25000
+        );
+        const data = await safeParseJson(res);
+        if (cancelled) return;
+        if (!res.ok) {
+          throw new Error(extractApiErrorMessage(data, "Unable to verify PhonePe payment status.", res.status));
+        }
+        setIntent(data);
+        setTrackedDonation(data);
+        if (data.status === "VERIFIED") {
+          setAlert({
+            show: true,
+            variant: "success",
+            message: `Payment Completed & Verified via PhonePe! Reference ${data.donationCode}. Receipt dispatched to your email.`,
+          });
+        } else if (data.status === "FAILED") {
+          setAlert({
+            show: true,
+            variant: "danger",
+            message: `PhonePe reported that payment ${data.donationCode} was not completed. You can retry below.`,
+          });
+        } else {
+          setAlert({
+            show: true,
+            variant: "info",
+            message: `Payment ${data.donationCode} is currently ${data.status}. Refresh status below in a few seconds.`,
+          });
+        }
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete("phonepe_order");
+        setSearchParams(nextParams, { replace: true });
+      } catch (err) {
+        if (!cancelled) {
+          setAlert({
+            show: true,
+            variant: "warning",
+            message: err.message || "Could not verify PhonePe payment immediately. Use Track Support Status below.",
+          });
+        }
+      } finally {
+        if (!cancelled) setVerifyingPhonePe(false);
+      }
+    };
+    verifyReturnedOrder();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!intent?.upiUri) {
@@ -117,7 +185,7 @@ export const DonatePage = () => {
       setAlert({
         show: true,
         variant: "warning",
-        message: "Negative donation amounts are not allowed. Minimum donation is ₹1.",
+        message: "Negative amounts are not allowed. Minimum support contribution is ₹1.",
       });
       return;
     }
@@ -158,7 +226,7 @@ export const DonatePage = () => {
       setAlert({
         show: true,
         variant: "danger",
-        message: "Donation amount cannot be negative or zero. Please enter ₹1 or more.",
+        message: "Amount cannot be negative or zero. Please enter ₹1 or more.",
       });
       return;
     }
@@ -169,10 +237,15 @@ export const DonatePage = () => {
       return;
     }
 
+    const usePhonePe = paymentMode === "phonepe" && Boolean(config?.phonePeConfigured);
+    const endpoint = usePhonePe
+      ? `${contactConfig.donationsEndpoint}/phonepe/order`
+      : `${contactConfig.donationsEndpoint}/intent`;
+
     setCreatingIntent(true);
     try {
       const res = await fetchWithTimeout(
-        `${contactConfig.donationsEndpoint}/intent`,
+        endpoint,
         {
           method: "POST",
           headers: {
@@ -194,17 +267,21 @@ export const DonatePage = () => {
       );
       const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(extractApiErrorMessage(data, "Unable to initiate UPI payment.", res.status));
+        throw new Error(extractApiErrorMessage(data, "Unable to initialize support payment.", res.status));
       }
       setIntent(data);
       setTrackCode(data.donationCode);
       setUtrNumber("");
       setTurnstileResetKey((k) => k + 1);
+
+      if (usePhonePe && data.checkoutUrl) {
+        window.location.assign(data.checkoutUrl);
+      }
     } catch (err) {
       setAlert({
         show: true,
         variant: "danger",
-        message: err.message || "Unable to create UPI payment intent.",
+        message: err.message || "Unable to create payment session.",
       });
     } finally {
       setCreatingIntent(false);
@@ -250,7 +327,7 @@ export const DonatePage = () => {
       setAlert({
         show: true,
         variant: "success",
-        message: `Thank you! Reference ${data.donationCode} (UTR: ${data.utrNumber}) is submitted for verification. You will receive an email receipt once verified.`,
+        message: `Thank you! Reference ${data.donationCode} (UTR: ${data.utrNumber}) has been submitted for verification.`,
       });
     } catch (err) {
       setAlert({
@@ -266,8 +343,8 @@ export const DonatePage = () => {
   const handleTrackDonation = async (e) => {
     e.preventDefault();
     const clean = trackCode.trim().toUpperCase();
-    if (!/^DON-[A-Z0-9]{4,20}$/.test(clean)) {
-      setAlert({ show: true, variant: "warning", message: "Enter a valid support reference (e.g. DON-XXXXXXXX)." });
+    if (!/^(SUP|DON)-[A-Z0-9]{4,20}$/.test(clean)) {
+      setAlert({ show: true, variant: "warning", message: "Enter a valid support reference (e.g. SUP-XXXXXXXX)." });
       return;
     }
     setTracking(true);
@@ -282,7 +359,7 @@ export const DonatePage = () => {
       setTrackedDonation(data);
     } catch (err) {
       setTrackedDonation(null);
-      setAlert({ show: true, variant: "danger", message: err.message || "Unable to track contribution." });
+      setAlert({ show: true, variant: "danger", message: err.message || "Unable to track payment." });
     } finally {
       setTracking(false);
     }
@@ -312,60 +389,30 @@ export const DonatePage = () => {
     <HelmetProvider>
       <Container className="donate-page-container py-4">
         <Helmet>
-          <title>{`Support Developer | ${meta.title}`}</title>
+          <title>{`Software Support & Developer Tips | ${meta.title}`}</title>
           <meta
             name="description"
-            content="Support Yepalagunta Srikanth's open-source projects via GitHub Sponsors (0% fee) or Direct UPI."
+            content="Support ongoing software maintenance, bug fixes, and open-source engineering by Yepalagunta Srikanth via PhonePe UPI, Direct UPI, or GitHub Sponsors."
           />
         </Helmet>
 
         <div className="donate-hero mb-4">
           <div className="donate-pill mb-2">
-            <FiHeart size={13} /> DEVELOPER SUPPORT · 0% PLATFORM FEE
+            <FiHeart size={13} /> SOFTWARE SUPPORT &amp; DEVELOPER TIPS
           </div>
-          <h1 className="h2 fw-bold mb-1">Support My Open-Source &amp; Engineering Work</h1>
+          <h1 className="h2 fw-bold mb-1">Support Ongoing Software Maintenance &amp; Open-Source Work</h1>
           <p className="text-muted small mb-0">
-            Sponsor globally via GitHub Sponsors (0% fee, auto-verified) or contribute directly via Indian UPI.
+            Fund hosting, bug fixes, and new releases for Go Seeker and developer tools via PhonePe Payment Gateway,
+            Direct UPI, or GitHub Sponsors.
           </p>
         </div>
 
-        {/* Primary Option: GitHub Sponsors (0% Platform Fee, Automated Webhook Verification) */}
-        <div className="donate-card p-4 mb-4">
-          <Row className="align-items-center g-3">
-            <Col md={8}>
-              <div className="d-flex align-items-center gap-2 flex-wrap mb-2">
-                <Badge bg="success">RECOMMENDED · 0% FEE</Badge>
-                <Badge bg="secondary">AUTO-VERIFIED VIA GITHUB WEBHOOK</Badge>
-              </div>
-              <h2 className="h4 fw-bold d-flex align-items-center gap-2 mb-1">
-                <FiGithub /> Sponsor on GitHub Sponsors
-              </h2>
-              <p className="small text-muted mb-0">
-                100% of your one-time or monthly sponsorship goes directly to{" "}
-                <strong>@{config?.githubSponsorsUsername || "Srikanthy12866"}</strong> with zero platform commission.
-                Supports international &amp; Indian cards with automatic server-side verification.
-              </p>
-            </Col>
-            <Col md={4} className="d-flex flex-column gap-2">
-              <a
-                href={githubSponsorsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-primary fw-semibold py-2 d-inline-flex align-items-center justify-content-center gap-2"
-              >
-                <FiHeart /> Sponsor on GitHub <FiExternalLink size={14} />
-              </a>
-              <a
-                href={`${githubSponsorsUrl}?frequency=one-time`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-outline-primary btn-sm d-inline-flex align-items-center justify-content-center gap-1"
-              >
-                One-Time Sponsorship <FiArrowRight size={13} />
-              </a>
-            </Col>
-          </Row>
-        </div>
+        {verifyingPhonePe && (
+          <Alert variant="info" className="d-flex align-items-center gap-2 mb-4">
+            <Spinner animation="border" size="sm" />
+            <span>Verifying your PhonePe payment status automatically…</span>
+          </Alert>
+        )}
 
         {alert.show && (
           <Alert
@@ -385,23 +432,51 @@ export const DonatePage = () => {
           <Col lg={7}>
             <div className="donate-card p-4 h-100">
               <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-                <h5 className="fw-bold mb-0">Direct UPI Support (India · 0% Fee)</h5>
-                <Badge bg="info" text="dark">
-                  ₹1+ Instant Bank Transfer
-                </Badge>
+                <h5 className="fw-bold mb-0">Software Support Checkout (INR)</h5>
+                {config?.phonePeConfigured ? (
+                  <Badge bg="success">
+                    <FiZap className="me-1" /> PhonePe Auto-Verify Active
+                  </Badge>
+                ) : (
+                  <Badge bg="info" text="dark">
+                    Direct UPI (0% Fee)
+                  </Badge>
+                )}
               </div>
 
               {loadingConfig ? (
                 <div className="text-center py-5">
                   <Spinner animation="border" variant="primary" className="mb-2" />
-                  <div className="small text-muted">Loading verified UPI payment configuration…</div>
+                  <div className="small text-muted">Loading verified payment options…</div>
                 </div>
               ) : !config?.configured ? (
                 <Alert variant="warning" className="mb-0">
-                  Direct UPI support is currently being configured on the server. Please use GitHub Sponsors above or check back shortly.
+                  Payment options are currently being configured on the server. Please check back shortly.
                 </Alert>
               ) : !intent ? (
                 <form onSubmit={handleCreateIntent} className="d-flex flex-column gap-3">
+                  {/* Payment Method Selector when PhonePe PG is configured */}
+                  {config?.phonePeConfigured && (
+                    <div className="d-flex gap-2 flex-wrap">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={paymentMode === "phonepe" ? "primary" : "outline-secondary"}
+                        onClick={() => setPaymentMode("phonepe")}
+                      >
+                        <FiZap className="me-1" /> PhonePe PG (Auto-Verified UPI / Cards)
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={paymentMode === "upi" ? "primary" : "outline-secondary"}
+                        onClick={() => setPaymentMode("upi")}
+                      >
+                        Direct UPI QR (0% Fee)
+                      </Button>
+                    </div>
+                  )}
+
                   {/* Hidden anti-bot honeypot */}
                   <div style={{ position: "absolute", left: "-9999px", opacity: 0 }} aria-hidden="true">
                     <input
@@ -415,7 +490,7 @@ export const DonatePage = () => {
                   </div>
 
                   <div>
-                    <label className="form-label small fw-semibold">Choose Amount (INR) *</label>
+                    <label className="form-label small fw-semibold">Choose Support Amount (INR) *</label>
                     <div className="d-flex flex-wrap gap-2 mb-2">
                       {PRESET_AMOUNTS.map((amt) => (
                         <button
@@ -473,12 +548,12 @@ export const DonatePage = () => {
                   </Row>
 
                   <div>
-                    <label className="form-label small fw-semibold">Message for Developer (Optional)</label>
+                    <label className="form-label small fw-semibold">Support Note (Optional)</label>
                     <textarea
                       className="form-control"
                       rows={2}
                       maxLength={400}
-                      placeholder="Say hello or mention a project you liked..."
+                      placeholder="Mention Go Seeker or a feature you'd like prioritized..."
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                     />
@@ -490,20 +565,30 @@ export const DonatePage = () => {
                     {creatingIntent ? (
                       <>
                         <Spinner animation="border" size="sm" className="me-2" />
-                        Generating Secure UPI QR…
+                        {paymentMode === "phonepe" && config?.phonePeConfigured
+                          ? "Redirecting to PhonePe Checkout…"
+                          : "Generating Secure UPI QR…"}
                       </>
                     ) : (
                       <>
-                        Generate Direct UPI QR <FiArrowRight className="ms-2" />
+                        {paymentMode === "phonepe" && config?.phonePeConfigured
+                          ? "Pay Securely via PhonePe (UPI / Cards)"
+                          : "Generate Direct UPI QR"}{" "}
+                        <FiArrowRight className="ms-2" />
                       </>
                     )}
                   </Button>
+
+                  <div className="small text-muted text-center">
+                    By proceeding, you agree to our <Link to="/terms">Terms &amp; Conditions</Link>,{" "}
+                    <Link to="/privacy">Privacy Policy</Link>, and <Link to="/refund-policy">Refund Policy</Link>.
+                  </div>
                 </form>
               ) : (
                 <div className="donate-upi-checkout">
                   <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
                     <div>
-                      <div className="small text-muted">Reference Code</div>
+                      <div className="small text-muted">Support Reference Code</div>
                       <strong className="fs-5">{intent.donationCode}</strong>
                     </div>
                     <Badge bg={STATUS_BADGES[intent.status]?.bg || "secondary"} className="px-3 py-2">
@@ -516,7 +601,7 @@ export const DonatePage = () => {
                       <Alert variant="success" className="d-flex align-items-center gap-2 mb-3">
                         <FiCheckCircle size={20} />
                         <div>
-                          <strong>Payment Completed &amp; Verified!</strong>
+                          <strong>Payment Completed &amp; Verified!</strong> Thank you for supporting our engineering work.
                         </div>
                       </Alert>
                       <div className="p-3 rounded-3 border mb-3 small">
@@ -529,7 +614,7 @@ export const DonatePage = () => {
                         </div>
                         {intent.gatewayPaymentId && (
                           <div className="d-flex justify-content-between mb-1">
-                            <span className="text-muted">Payment Reference</span>
+                            <span className="text-muted">Transaction Reference</span>
                             <code>{intent.gatewayPaymentId}</code>
                           </div>
                         )}
@@ -548,6 +633,23 @@ export const DonatePage = () => {
                         Make Another Support Contribution
                       </Button>
                     </div>
+                  ) : intent.paymentMethod === "PHONEPE" && intent.status === "INITIATED" ? (
+                    <div className="py-2">
+                      <p className="small text-muted mb-3">
+                        Your PhonePe checkout session for <strong>₹{Number(intent.amountInr).toFixed(2)} INR</strong> is
+                        ready. Complete payment on PhonePe to receive instant automated verification.
+                      </p>
+                      <div className="d-flex gap-2 flex-wrap">
+                        {intent.checkoutUrl && (
+                          <a href={intent.checkoutUrl} className="btn btn-primary btn-sm fw-semibold">
+                            Continue to PhonePe Checkout <FiExternalLink className="ms-1" />
+                          </a>
+                        )}
+                        <Button variant="outline-secondary" size="sm" onClick={startNewDonation}>
+                          Start Over
+                        </Button>
+                      </div>
+                    </div>
                   ) : intent.status === "INITIATED" ? (
                     <>
                       <Row className="g-3 align-items-center mb-4">
@@ -559,7 +661,7 @@ export const DonatePage = () => {
                           ) : (
                             <Spinner animation="border" variant="primary" />
                           )}
-                          <div className="small text-muted mt-2">Scan with GPay, PhonePe, Paytm or BHIM</div>
+                          <div className="small text-muted mt-2">Scan with PhonePe, GPay, Paytm or BHIM</div>
                         </Col>
                         <Col sm={7}>
                           <div className="mb-2">
@@ -614,8 +716,8 @@ export const DonatePage = () => {
                   ) : (
                     <div className="py-3">
                       <p className="mb-3">
-                        Your UPI reference <code>{intent.utrNumber}</code> for{" "}
-                        <strong>₹{Number(intent.amountInr).toFixed(2)}</strong> has been recorded under{" "}
+                        Your reference <code>{intent.utrNumber || intent.gatewayPaymentId}</code> for{" "}
+                        <strong>₹{Number(intent.amountInr).toFixed(2)}</strong> is recorded under{" "}
                         <strong>{intent.donationCode}</strong>.
                       </p>
                       <Button variant="outline-primary" size="sm" onClick={startNewDonation}>
@@ -629,27 +731,49 @@ export const DonatePage = () => {
           </Col>
 
           <Col lg={5}>
+            {/* GitHub Sponsors Card (International & Open Source) */}
+            <div className="donate-card p-4 mb-4">
+              <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <h5 className="fw-bold d-flex align-items-center gap-2 mb-0">
+                  <FiGithub /> GitHub Sponsors
+                </h5>
+                <Badge bg="success">0% Fee</Badge>
+              </div>
+              <p className="small text-muted mb-3">
+                Prefer sponsoring via GitHub? Support <strong>@{config?.githubSponsorsUsername || "Srikanthy12866"}</strong>{" "}
+                with one-time or monthly tiers and automatic webhook verification.
+              </p>
+              <a
+                href={githubSponsorsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-outline-primary btn-sm w-100 fw-semibold d-inline-flex align-items-center justify-content-center gap-2"
+              >
+                <FiHeart /> Sponsor on GitHub <FiExternalLink size={13} />
+              </a>
+            </div>
+
             <div className="donate-card p-4 mb-4">
               <h5 className="fw-bold d-flex align-items-center gap-2 mb-3">
                 <FiShield className="text-success" /> Payment Security Guarantees
               </h5>
               <ul className="donate-security-list small text-muted mb-0">
-                <li>Zero card numbers (PAN) or CVV are ever requested, transmitted, or stored on our servers.</li>
-                <li>GitHub Sponsors webhooks are cryptographically verified via HMAC-SHA256 (`X-Hub-Signature-256`).</li>
-                <li>Direct UPI destination ID &amp; amount are server-signed to prevent tampering.</li>
-                <li>Idempotency keys &amp; unique reference checks prevent duplicate orders or spoofed receipts.</li>
+                <li>Zero card numbers (PAN) or CVV are ever requested, transmitted, or stored.</li>
+                <li>PhonePe PG v2 uses OAuth 2.0 (`O-Bearer`) &amp; signed webhook verification.</li>
+                <li>Direct UPI destination ID &amp; amount are server-signed via HMAC-SHA256.</li>
+                <li>Idempotency keys prevent accidental duplicate payment orders.</li>
               </ul>
             </div>
 
             <div className="donate-card p-4">
               <h5 className="fw-bold d-flex align-items-center gap-2 mb-3">
-                <FiSearch /> Track Support Status
+                <FiSearch /> Track Support Payment
               </h5>
               <form onSubmit={handleTrackDonation} className="d-flex gap-2 mb-3">
                 <input
                   type="text"
                   className="form-control form-control-sm"
-                  placeholder="DON-XXXXXXXX"
+                  placeholder="SUP-XXXXXXXX"
                   maxLength={32}
                   value={trackCode}
                   onChange={(e) => setTrackCode(e.target.value)}

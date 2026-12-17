@@ -302,11 +302,11 @@ export function buildLocalAnswer(rawQuery) {
     };
   }
 
-  if (q.includes("donat") || q.includes("support") || q.includes("upi") || q.includes("sponsor")) {
+  if (q.includes("donat") || q.includes("support") || q.includes("upi") || q.includes("sponsor") || q.includes("phonepe")) {
     return {
       reply:
-        "You can support Srikanth’s open-source and product development on the Developer Support page (/donate) with 0% platform fees — either via GitHub Sponsors (github.com/sponsors/Srikanthy12866, one-time or monthly with automatic verification) or Direct UPI (from ₹1 upwards).",
-      suggestedLinks: [{ label: "Support / Sponsor", path: "/donate" }],
+        "You can support Srikanth’s ongoing software maintenance and open-source tools on the Software Support & Developer Tips page (/support) via PhonePe Payment Gateway (UPI/Cards), Direct UPI (0% fee, ₹1+), or GitHub Sponsors (0% fee).",
+      suggestedLinks: [{ label: "Software Support & Tips", path: "/support" }],
       followUpQuestions: [
         "What products has Srikanth built?",
         "Who is Srikanth Yepalagunta?",
