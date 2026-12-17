@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Helmet, HelmetProvider } from "react-helmet-async";
-import { Container, Row, Col, Alert, Button, Badge, Spinner } from "react-bootstrap";
+import { Container, Row, Col, Alert, Button, Badge, Spinner, Modal } from "react-bootstrap";
 import QRCode from "qrcode";
 import {
   FiHeart,
@@ -60,6 +60,8 @@ export const DonatePage = () => {
 
   const [utrNumber, setUtrNumber] = useState("");
   const [submittingUtr, setSubmittingUtr] = useState(false);
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+  const [showThankYouModal, setShowThankYouModal] = useState(false);
 
   const [trackCode, setTrackCode] = useState("");
   const [tracking, setTracking] = useState(false);
@@ -104,6 +106,7 @@ export const DonatePage = () => {
             setIntent(data);
             setTrackedDonation(data);
             if (data.status === "VERIFIED") {
+              setShowThankYouModal(true);
               setAlert({
                 show: true,
                 variant: "success",
@@ -161,6 +164,61 @@ export const DonatePage = () => {
       cancelled = true;
     };
   }, [intent?.upiUri]);
+
+  // Live payment confirmation poller: shows loader while waiting for server verification,
+  // and automatically displays the Thank You popup once money is received (status === VERIFIED).
+  useEffect(() => {
+    if (!intent?.donationCode || intent?.status !== "INITIATED") {
+      setAwaitingConfirmation(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    let attempts = 0;
+    const maxAttempts = 75; // ~5 minutes at 4s intervals
+    setAwaitingConfirmation(true);
+
+    const pollStatus = async () => {
+      attempts += 1;
+      if (attempts > maxAttempts) {
+        if (!cancelled) setAwaitingConfirmation(false);
+        return;
+      }
+      try {
+        const isPhonePe = intent.paymentMethod === "PHONEPE_PG";
+        const url = isPhonePe
+          ? `${contactConfig.donationsEndpoint}/${encodeURIComponent(intent.donationCode)}/phonepe/verify`
+          : `${contactConfig.donationsEndpoint}/track/${encodeURIComponent(intent.donationCode)}`;
+        const res = await fetchWithTimeout(
+          url,
+          { method: isPhonePe ? "POST" : "GET", headers: { Accept: "application/json" } },
+          15000
+        );
+        if (!res.ok) return;
+        const updated = await safeParseJson(res);
+        if (cancelled || !updated) return;
+
+        if (updated.status === "VERIFIED") {
+          setAwaitingConfirmation(false);
+          setIntent(updated);
+          setTrackedDonation(updated);
+          setShowThankYouModal(true);
+        } else if (updated.status === "FAILED" || updated.status === "REJECTED") {
+          setAwaitingConfirmation(false);
+          setIntent(updated);
+          setTrackedDonation(updated);
+        }
+      } catch {
+        // Keep polling silently
+      }
+    };
+
+    const intervalId = setInterval(pollStatus, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [intent?.donationCode, intent?.status, intent?.paymentMethod]);
 
   const handleAmountChange = (val) => {
     const raw = String(val ?? "");
@@ -361,6 +419,8 @@ export const DonatePage = () => {
   const startNewDonation = () => {
     setIntent(null);
     setUtrNumber("");
+    setShowThankYouModal(false);
+    setAwaitingConfirmation(false);
     setIdempotencyKey(generateIdempotencyKey());
     setFormLoadedAt(Date.now());
   };
@@ -645,6 +705,15 @@ export const DonatePage = () => {
                         </Col>
                       </Row>
 
+                      {awaitingConfirmation && (
+                        <Alert variant="info" className="d-flex align-items-center gap-2 mb-3">
+                          <Spinner animation="border" size="sm" />
+                          <div className="small">
+                            <strong>Waiting for payment confirmation…</strong> Keep this window open after scanning &amp; paying; your receipt will appear automatically once verified.
+                          </div>
+                        </Alert>
+                      )}
+
                       <form onSubmit={handleSubmitUtr} className="p-3 rounded-3 border">
                         <label className="form-label small fw-semibold mb-1">
                           Step 2: Enter 12-Digit UPI Reference / UTR Number *
@@ -751,6 +820,44 @@ export const DonatePage = () => {
           </Col>
         </Row>
       </Container>
+
+      <Modal show={showThankYouModal} onHide={() => setShowThankYouModal(false)} centered>
+        <Modal.Header closeButton>
+          <Modal.Title className="d-flex align-items-center gap-2">
+            <FiCheckCircle className="text-success" /> Thank You for Your Support!
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p className="mb-2">
+            Your contribution of{" "}
+            <strong>
+              {intent?.currency === "USD" ? "$" : "₹"}
+              {intent?.amountInr ? Number(intent.amountInr).toFixed(2) : "0.00"} {intent?.currency || "INR"}
+            </strong>{" "}
+            has been received and verified.
+          </p>
+          <div className="p-3 rounded-3 border small">
+            <div className="d-flex justify-content-between mb-1">
+              <span className="text-muted">Receipt Code</span>
+              <code>{intent?.donationCode}</code>
+            </div>
+            {(intent?.gatewayPaymentId || intent?.utrNumber) && (
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">Payment Ref</span>
+                <code>{intent?.gatewayPaymentId || intent?.utrNumber}</code>
+              </div>
+            )}
+          </div>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="outline-secondary" size="sm" onClick={startNewDonation}>
+            Make Another Contribution
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => setShowThankYouModal(false)}>
+            Done
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </HelmetProvider>
   );
 };
