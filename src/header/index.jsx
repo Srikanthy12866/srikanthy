@@ -144,15 +144,15 @@ const Headermain = () => {
               </Link>
             )}
 
-            {/* Developer Support / Donate Link for Guests */}
+            {/* Developer Sponsorship Link */}
             <Link
               to="/donate"
-              className={`header-admin-pill ${location.pathname === "/donate" ? "is-current-route" : ""}`}
-              aria-current={location.pathname === "/donate" ? "page" : undefined}
-              title="Support Developer via Direct UPI"
+              className={`header-admin-pill ${location.pathname === "/donate" || location.pathname === "/sponsor" ? "is-current-route" : ""}`}
+              aria-current={location.pathname === "/donate" || location.pathname === "/sponsor" ? "page" : undefined}
+              title="Sponsor Software & Open-Source Work"
             >
               <FiHeart size={15} />
-              <span className="d-none d-sm-inline">Donate</span>
+              <span className="d-none d-sm-inline">Sponsor</span>
             </Link>
 
             {/* Admin Menu: Visible to Guests (Admin Login) and Admins */}

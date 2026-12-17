@@ -432,7 +432,7 @@ export const DonatePage = () => {
     <HelmetProvider>
       <Container className="donate-page-container py-4">
         <Helmet>
-          <title>{`Support Developer | ${meta.title}`}</title>
+          <title>{`Sponsor & Support | ${meta.title}`}</title>
           <meta
             name="description"
             content="Support Yepalagunta Srikanth's open-source projects via GitHub Sponsors (0% fee) or Direct UPI."
