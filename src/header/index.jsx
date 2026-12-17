@@ -146,9 +146,9 @@ const Headermain = () => {
 
             {/* Software Support & Developer Tips Link for Guests */}
             <Link
-              to="/support"
-              className={`header-admin-pill ${location.pathname === "/support" ? "is-current-route" : ""}`}
-              aria-current={location.pathname === "/support" ? "page" : undefined}
+              to="/support/goseek"
+              className={`header-admin-pill ${location.pathname.startsWith("/support") ? "is-current-route" : ""}`}
+              aria-current={location.pathname.startsWith("/support") ? "page" : undefined}
               title="Software Support & Developer Tips"
             >
               <FiHeart size={15} />

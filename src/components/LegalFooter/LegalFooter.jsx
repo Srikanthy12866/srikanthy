@@ -14,7 +14,7 @@ export default function LegalFooter() {
           <span aria-hidden="true">·</span>
           <Link to="/refund-policy">Refund Policy</Link>
           <span aria-hidden="true">·</span>
-          <Link to="/support">Software Support</Link>
+          <Link to="/support/goseek">Software Support</Link>
           <span aria-hidden="true">·</span>
           <Link to="/contact">Contact Us</Link>
         </nav>

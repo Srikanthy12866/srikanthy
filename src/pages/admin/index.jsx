@@ -84,7 +84,8 @@ const ADMIN_SECTION_META = {
   contacts: { title: "Contact Inquiries", subtitle: "Review, accept, or reject incoming messages and collaboration inquiries." },
   chat: { title: "Direct Chat", subtitle: "Communicate directly with users." },
   grievances: { title: "Grievances", subtitle: "Review filed grievances and dispatch official email resolutions." },
-  donations: { title: "Developer Donations (UPI)", subtitle: "Verify submitted UPI UTR references against your bank statement and issue donor receipts." },
+  support: { title: "Software Support Payments", subtitle: "Review PhonePe, GitHub Sponsors, and Direct UPI support payments and receipts." },
+  donations: { title: "Software Support Payments", subtitle: "Review PhonePe, GitHub Sponsors, and Direct UPI support payments and receipts." },
   ai: { title: "Autonomous AI Approvals", subtitle: "Inspect AI-generated branch fixes, test results, and approve or reject Medium/High-risk changes." },
 };
 
@@ -93,7 +94,7 @@ export const AdminDashboard = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [session, setSession] = useState(() => authService.getSession());
-  const allowedTabs = ["overview", "tickets", "users", "contacts", "chat", "grievances", "donations", "ai"];
+  const allowedTabs = ["overview", "tickets", "users", "contacts", "chat", "grievances", "support", "donations", "ai"];
   const routeSection = section || searchParams.get("tab") || "overview";
   const activeTab = allowedTabs.includes(routeSection) ? routeSection : "overview";
 
@@ -238,7 +239,7 @@ export const AdminDashboard = () => {
         authService.authorizedFetch(contactConfig.apiEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.adminAuthOverviewEndpoint, { method: "GET" }),
         authService.authorizedFetch(contactConfig.adminGrievancesEndpoint, { method: "GET" }),
-        authService.authorizedFetch(`${contactConfig.donationsEndpoint}/admin/all`, { method: "GET" }).catch(() => null),
+        authService.authorizedFetch(`${contactConfig.supportEndpoint}/admin/all`, { method: "GET" }).catch(() => null),
         authService.authorizedFetch(`${contactConfig.adminAiEndpoint}/runs`, { method: "GET" }).catch(() => null),
         authService.authorizedFetch(`${contactConfig.adminAiEndpoint}/health`, { method: "GET" }).catch(() => null),
       ]);
@@ -695,7 +696,7 @@ export const AdminDashboard = () => {
     try {
       const note = (donationNoteDrafts[donation.id] || "").trim();
       const res = await authService.authorizedFetch(
-        `${contactConfig.donationsEndpoint}/admin/${encodeURIComponent(String(donation.id))}/verify`,
+        `${contactConfig.supportEndpoint}/admin/${encodeURIComponent(String(donation.id))}/verify`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2650,13 +2651,13 @@ export const AdminDashboard = () => {
         {/* ============================================================
             TAB 7: DEVELOPER DONATIONS (DIRECT UPI VERIFICATION)
         ============================================================ */}
-        {activeTab === "donations" && (
+        {(activeTab === "support" || activeTab === "donations") && (
           <div className="admin-panel">
             <h5 className="admin-panel-title mb-3">
-              <FiHeart /> Direct UPI Donations ({donations.length})
+              <FiHeart /> Software Support Payments ({donations.length})
             </h5>
             {donations.length === 0 ? (
-              <div className="text-center py-4 text-muted">No donations recorded yet.</div>
+              <div className="text-center py-4 text-muted">No support payments recorded yet.</div>
             ) : (
               <div className="d-flex flex-column gap-3">
                 {donations.map((d) => (

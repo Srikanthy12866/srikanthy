@@ -77,7 +77,7 @@ export const DonatePage = () => {
     const loadConfig = async () => {
       setLoadingConfig(true);
       try {
-        const res = await fetchWithTimeout(`${contactConfig.donationsEndpoint}/config`, { method: "GET" }, 20000);
+        const res = await fetchWithTimeout(`${contactConfig.supportEndpoint}/config`, { method: "GET" }, 20000);
         if (!cancelled && res.ok) {
           const data = await safeParseJson(res);
           setConfig(data);
@@ -106,7 +106,7 @@ export const DonatePage = () => {
       setTrackCode(returnedOrder);
       try {
         const res = await fetchWithTimeout(
-          `${contactConfig.donationsEndpoint}/phonepe/status/${encodeURIComponent(returnedOrder)}`,
+          `${contactConfig.supportEndpoint}/phonepe/status/${encodeURIComponent(returnedOrder)}`,
           { method: "GET" },
           25000
         );
@@ -239,8 +239,8 @@ export const DonatePage = () => {
 
     const usePhonePe = paymentMode === "phonepe" && Boolean(config?.phonePeConfigured);
     const endpoint = usePhonePe
-      ? `${contactConfig.donationsEndpoint}/phonepe/order`
-      : `${contactConfig.donationsEndpoint}/intent`;
+      ? `${contactConfig.supportEndpoint}/phonepe/order`
+      : `${contactConfig.supportEndpoint}/intent`;
 
     setCreatingIntent(true);
     try {
@@ -306,7 +306,7 @@ export const DonatePage = () => {
     setSubmittingUtr(true);
     try {
       const res = await fetchWithTimeout(
-        `${contactConfig.donationsEndpoint}/${encodeURIComponent(intent.donationCode)}/submit-utr`,
+        `${contactConfig.supportEndpoint}/${encodeURIComponent(intent.donationCode)}/submit-utr`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -349,7 +349,7 @@ export const DonatePage = () => {
     }
     setTracking(true);
     try {
-      const res = await fetchWithTimeout(`${contactConfig.donationsEndpoint}/track/${encodeURIComponent(clean)}`, {
+      const res = await fetchWithTimeout(`${contactConfig.supportEndpoint}/track/${encodeURIComponent(clean)}`, {
         method: "GET",
       });
       const data = await safeParseJson(res);

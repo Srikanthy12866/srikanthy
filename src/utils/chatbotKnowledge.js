@@ -305,8 +305,8 @@ export function buildLocalAnswer(rawQuery) {
   if (q.includes("donat") || q.includes("support") || q.includes("upi") || q.includes("sponsor") || q.includes("phonepe")) {
     return {
       reply:
-        "You can support Srikanth’s ongoing software maintenance and open-source tools on the Software Support & Developer Tips page (/support) via PhonePe Payment Gateway (UPI/Cards), Direct UPI (0% fee, ₹1+), or GitHub Sponsors (0% fee).",
-      suggestedLinks: [{ label: "Software Support & Tips", path: "/support" }],
+        "You can support Srikanth’s ongoing software maintenance and open-source tools on the Software Support & Developer Tips page (/support/goseek) via PhonePe Payment Gateway (UPI/Cards), Direct UPI (0% fee, ₹1+), or GitHub Sponsors (0% fee).",
+      suggestedLinks: [{ label: "Software Support & Tips", path: "/support/goseek" }],
       followUpQuestions: [
         "What products has Srikanth built?",
         "Who is Srikanth Yepalagunta?",

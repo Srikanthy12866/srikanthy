@@ -51,7 +51,7 @@ function PolicyShell({ title, description, icon, children }) {
             <Link to="/privacy">Privacy Policy</Link>
             <Link to="/refund-policy">Cancellation &amp; Refund Policy</Link>
             <Link to="/contact">Contact Us</Link>
-            <Link to="/support">Software Support &amp; Tips</Link>
+            <Link to="/support/goseek">Software Support &amp; Tips</Link>
           </div>
         </div>
       </Container>
