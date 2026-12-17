@@ -84,6 +84,57 @@ export const DonatePage = () => {
       }
     };
     loadConfig();
+
+    const params = new URLSearchParams(window.location.search);
+    const returnCode = params.get("code");
+    const gateway = params.get("gateway");
+    if (returnCode && gateway === "phonepe") {
+      setTrackCode(returnCode.trim().toUpperCase());
+      fetchWithTimeout(
+        `${contactConfig.donationsEndpoint}/${encodeURIComponent(returnCode.trim().toUpperCase())}/phonepe/verify`,
+        { method: "POST", headers: { Accept: "application/json" } },
+        20000
+      )
+        .then(async (res) => {
+          const data = await safeParseJson(res);
+          if (!res.ok) {
+            throw new Error(extractApiErrorMessage(data, "Unable to verify PhonePe transaction.", res.status));
+          }
+          if (!cancelled) {
+            setIntent(data);
+            setTrackedDonation(data);
+            if (data.status === "VERIFIED") {
+              setAlert({
+                show: true,
+                variant: "success",
+                message: `Thank you! PhonePe UPI payment (${data.donationCode}) was automatically verified. A receipt has been sent to your email.`,
+              });
+            } else if (data.status === "FAILED") {
+              setAlert({
+                show: true,
+                variant: "danger",
+                message: `PhonePe UPI payment (${data.donationCode}) failed or was declined.`,
+              });
+            } else {
+              setAlert({
+                show: true,
+                variant: "info",
+                message: `PhonePe transaction (${data.donationCode}) is currently ${data.status}. You can re-check status below.`,
+              });
+            }
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setAlert({
+              show: true,
+              variant: "warning",
+              message: err.message || "Could not verify PhonePe payment automatically. Check your receipt code below.",
+            });
+          }
+        });
+    }
+
     return () => {
       cancelled = true;
     };
@@ -171,8 +222,12 @@ export const DonatePage = () => {
 
     setCreatingIntent(true);
     try {
+      const usePhonePe = Boolean(config?.phonepeConfigured);
+      const endpoint = usePhonePe
+        ? `${contactConfig.donationsEndpoint}/phonepe/order`
+        : `${contactConfig.donationsEndpoint}/intent`;
       const res = await fetchWithTimeout(
-        `${contactConfig.donationsEndpoint}/intent`,
+        endpoint,
         {
           method: "POST",
           headers: {
@@ -200,6 +255,10 @@ export const DonatePage = () => {
       setTrackCode(data.donationCode);
       setUtrNumber("");
       setTurnstileResetKey((k) => k + 1);
+      if (usePhonePe && data?.checkoutUrl) {
+        window.location.assign(data.checkoutUrl);
+        return;
+      }
     } catch (err) {
       setAlert({
         show: true,
