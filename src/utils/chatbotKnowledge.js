@@ -305,8 +305,8 @@ export function buildLocalAnswer(rawQuery) {
   if (q.includes("donat") || q.includes("support") || q.includes("upi") || q.includes("sponsor")) {
     return {
       reply:
-        "You can support Srikanth’s open-source and product development on the Developer Support page (/donate) with 0% platform fees — either via GitHub Sponsors (github.com/sponsors/Srikanthy12866, one-time or monthly with automatic verification) or Direct UPI (from ₹1 upwards).",
-      suggestedLinks: [{ label: "Support / Sponsor", path: "/donate" }],
+        "You can support Srikanth’s open-source and product development on the Developer Sponsorship page (/sponsor) with 0% platform fees — either via GitHub Sponsors (github.com/sponsors/Srikanthy12866, one-time or monthly with automatic verification) or UPI / PhonePe PG (from ₹1 upwards).",
+      suggestedLinks: [{ label: "Support / Sponsor", path: "/sponsor" }],
       followUpQuestions: [
         "What products has Srikanth built?",
         "Who is Srikanth Yepalagunta?",

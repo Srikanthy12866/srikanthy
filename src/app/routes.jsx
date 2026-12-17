@@ -44,7 +44,6 @@ function AppRoutes() {
           <Route path="/admin/:section" element={<AdminDashboard />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/donate" element={<DonatePage />} />
           <Route path="/sponsor" element={<DonatePage />} />
           <Route path="/policies" element={<PoliciesPage />} />
           <Route path="/privacy-policy" element={<PoliciesPage />} />

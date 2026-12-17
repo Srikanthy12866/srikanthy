@@ -18,7 +18,7 @@ export const PoliciesPage = () => {
         </Helmet>
 
         <div className="mb-3">
-          <Link to="/donate" className="text-decoration-none small d-inline-flex align-items-center gap-1">
+          <Link to="/sponsor" className="text-decoration-none small d-inline-flex align-items-center gap-1">
             <FiArrowLeft /> Back to Developer Sponsorship &amp; Support
           </Link>
         </div>

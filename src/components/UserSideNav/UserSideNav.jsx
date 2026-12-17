@@ -217,7 +217,7 @@ export function UserSideNav({ session, unreadChat = 0 }) {
         {
           key: "donate",
           label: "Sponsor / Support",
-          to: "/donate",
+          to: "/sponsor",
           icon: FiHeart,
         },
       ];

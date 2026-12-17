@@ -146,9 +146,9 @@ const Headermain = () => {
 
             {/* Developer Sponsorship Link */}
             <Link
-              to="/donate"
-              className={`header-admin-pill ${location.pathname === "/donate" || location.pathname === "/sponsor" ? "is-current-route" : ""}`}
-              aria-current={location.pathname === "/donate" || location.pathname === "/sponsor" ? "page" : undefined}
+              to="/sponsor"
+              className={`header-admin-pill ${location.pathname === "/sponsor" ? "is-current-route" : ""}`}
+              aria-current={location.pathname === "/sponsor" ? "page" : undefined}
               title="Sponsor Software & Open-Source Work"
             >
               <FiHeart size={15} />
