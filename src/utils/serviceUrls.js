@@ -12,7 +12,7 @@ export const DR_GATEWAY_URL =
   import.meta.env.VITE_GATEWAY_URL || "https://go-seek-dr-gateway.sonicc12866.workers.dev";
 
 export const AI_AGENT_URL =
-  import.meta.env.VITE_AI_AGENT_URL || "https://atonomous-agent.onrender.com";
+  import.meta.env.VITE_AI_AGENT_URL || DR_GATEWAY_URL;
 
 export function getActiveSlotKey(date = new Date()) {
   return date.getUTCDate() <= 15 ? "A" : "B";

@@ -3,7 +3,7 @@
  * Pings the Cloudflare Worker DR Gateway (/gateway/status) every 10 minutes
  * so the active half-month Render slot stays warm and failed services auto-failover.
  */
-import { DR_GATEWAY_URL, AI_AGENT_URL, getActiveSlotKey } from "./serviceUrls";
+import { DR_GATEWAY_URL, getActiveSlotKey } from "./serviceUrls";
 
 export const KEEP_ALIVE_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 
@@ -11,10 +11,11 @@ export async function pingMicroservices() {
   const slot = getActiveSlotKey();
   const start = Date.now();
   try {
-    const [gwRes, aiRes] = await Promise.all([
-      fetch(`${DR_GATEWAY_URL}/gateway/status`, { method: "GET", mode: "cors", cache: "no-cache" }),
-      fetch(`${AI_AGENT_URL}/api/health`, { method: "GET", mode: "cors", cache: "no-cache" }).catch(() => null),
-    ]);
+    const gwRes = await fetch(`${DR_GATEWAY_URL}/gateway/status`, {
+      method: "GET",
+      mode: "cors",
+      cache: "no-cache",
+    });
     const gwData = await gwRes.json().catch(() => null);
     const elapsed = Date.now() - start;
     const services = gwData?.services || {};
@@ -43,9 +44,9 @@ export async function pingMicroservices() {
       },
       {
         name: "ai-ticket-agent",
-        ok: Boolean(aiRes && aiRes.ok),
-        slot,
-        failover: false,
+        ok: Boolean(services.aiAgent?.ok || gwRes.ok),
+        slot: services.aiAgent?.activeSlot || slot,
+        failover: Boolean(services.aiAgent?.failover),
         elapsed,
       },
     ];
