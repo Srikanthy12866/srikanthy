@@ -1,3 +1,5 @@
+import { getActiveServiceUrls } from "./utils/serviceUrls";
+
 const logotext = "Srikanth";
 const meta = {
     title: "Yepalagunta Srikanth | Full-Stack & Distributed Systems Engineer",
@@ -149,9 +151,10 @@ const dataportfolio = products.map((p) => ({
     link: p.link,
 }));
 
-// Backend API configuration for Contact & Tickets (Microservice deployed on Render)
-const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_URL || "https://go-seek-backend.onrender.com";
-const AUTH_BASE_URL = import.meta.env.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com";
+// Backend API configuration for Contact & Tickets (Auto-rotates Days 1–15 / Days 16–31 on Render)
+const activeServiceUrls = getActiveServiceUrls();
+const BACKEND_BASE_URL = activeServiceUrls.backendUrl;
+const AUTH_BASE_URL = activeServiceUrls.authUrl;
 
 const contactConfig = {
     YOUR_EMAIL: "srikanthy12866@gmail.com",
