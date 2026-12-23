@@ -94,8 +94,8 @@ export const DonatePage = () => {
     if (returnCode && gateway === "phonepe") {
       setTrackCode(returnCode.trim().toUpperCase());
       fetchWithTimeout(
-        `${contactConfig.donationsEndpoint}/${encodeURIComponent(returnCode.trim().toUpperCase())}/phonepe/verify`,
-        { method: "POST", headers: { Accept: "application/json" } },
+        `${contactConfig.donationsEndpoint}/phonepe/status/${encodeURIComponent(returnCode.trim().toUpperCase())}`,
+        { method: "GET", headers: { Accept: "application/json" } },
         20000
       )
         .then(async (res) => {
@@ -188,11 +188,11 @@ export const DonatePage = () => {
       try {
         const isPhonePe = intent.paymentMethod === "PHONEPE_PG";
         const url = isPhonePe
-          ? `${contactConfig.donationsEndpoint}/${encodeURIComponent(intent.donationCode)}/phonepe/verify`
+          ? `${contactConfig.donationsEndpoint}/phonepe/status/${encodeURIComponent(intent.donationCode)}`
           : `${contactConfig.donationsEndpoint}/track/${encodeURIComponent(intent.donationCode)}`;
         const res = await fetchWithTimeout(
           url,
-          { method: isPhonePe ? "POST" : "GET", headers: { Accept: "application/json" } },
+          { method: "GET", headers: { Accept: "application/json" } },
           15000
         );
         if (!res.ok) return;

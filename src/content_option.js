@@ -175,7 +175,7 @@ const contactConfig = {
     grievancesEndpoint: `${BACKEND_BASE_URL}/api/grievances`,
     myGrievancesEndpoint: `${BACKEND_BASE_URL}/api/grievances/my`,
     adminGrievancesEndpoint: `${BACKEND_BASE_URL}/api/grievances/admin/all`,
-    donationsEndpoint: `${BACKEND_BASE_URL}/api/donations`,
+    donationsEndpoint: `${BACKEND_BASE_URL}/api/support/goseek`,
     adminAiEndpoint: `${BACKEND_BASE_URL}/api/admin/ai`,
 };
 
