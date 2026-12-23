@@ -9,10 +9,10 @@
  */
 
 export const DR_GATEWAY_URL =
-  import.meta.env.VITE_GATEWAY_URL || "https://go-seek-dr-gateway.sonicc12866.workers.dev";
+  import.meta.env?.VITE_GATEWAY_URL || "https://go-seek-dr-gateway.sonicc12866.workers.dev";
 
 export const AI_AGENT_URL =
-  import.meta.env.VITE_AI_AGENT_URL || DR_GATEWAY_URL;
+  import.meta.env?.VITE_AI_AGENT_URL || DR_GATEWAY_URL;
 
 export function getActiveSlotKey(date = new Date()) {
   return date.getUTCDate() <= 15 ? "A" : "B";
@@ -24,9 +24,9 @@ export function getActiveServiceUrls(date = new Date()) {
     slotKey,
     slotLabel: slotKey === "A" ? "Slot A (Days 1–15)" : "Slot B (Days 16–31)",
     gatewayUrl: DR_GATEWAY_URL,
-    backendUrl: import.meta.env.VITE_BACKEND_URL || DR_GATEWAY_URL,
-    authUrl: import.meta.env.VITE_AUTH_URL || DR_GATEWAY_URL,
-    emailUrl: import.meta.env.VITE_EMAIL_URL || DR_GATEWAY_URL,
+    backendUrl: import.meta.env?.VITE_BACKEND_URL || DR_GATEWAY_URL,
+    authUrl: import.meta.env?.VITE_AUTH_URL || DR_GATEWAY_URL,
+    emailUrl: import.meta.env?.VITE_EMAIL_URL || DR_GATEWAY_URL,
     aiAgentUrl: AI_AGENT_URL,
   };
 }

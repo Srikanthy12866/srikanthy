@@ -5,7 +5,9 @@ import { FiSearch, FiCheckCircle, FiClock, FiAlertCircle, FiTag } from "react-ic
 import { validateTicketCode } from "../../utils/validation";
 import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "https://go-seek-backend.onrender.com";
+import { DR_GATEWAY_URL } from "../../utils/serviceUrls";
+
+const BACKEND_URL = import.meta.env?.VITE_BACKEND_URL || DR_GATEWAY_URL;
 
 export const TicketTracker = () => {
   const [ticketCode, setTicketCode] = useState("");

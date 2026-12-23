@@ -10,8 +10,9 @@ import {
   socialprofils,
 } from "../content_option";
 
-const AI_AGENT_BASE_URL =
-  import.meta.env.VITE_AI_AGENT_URL || "https://atonomous-agent.onrender.com";
+import { AI_AGENT_URL } from "./serviceUrls.js";
+
+const AI_AGENT_BASE_URL = AI_AGENT_URL;
 
 export const ASSISTANT_ENDPOINT = `${AI_AGENT_BASE_URL.replace(/\/+$/, "")}/api/public/assistant/chat`;
 
