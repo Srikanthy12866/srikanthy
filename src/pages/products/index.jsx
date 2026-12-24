@@ -19,10 +19,16 @@ import {
   FiInfo,
   FiArrowLeft,
   FiAlertTriangle,
+  FiBookOpen,
+  FiCopy,
+  FiCheck,
+  FiPackage,
+  FiZap,
 } from "react-icons/fi";
 import { SiUbuntu, SiDebian, SiLinux } from "react-icons/si";
 import { UbuntuDownloadCenter } from "../../components/UbuntuDownloadCenter/UbuntuDownloadCenter";
 import { ProjectIssuesModal } from "../../components/HighlightedTickets/HighlightedTickets";
+import { fetchLiveGoSeekData } from "../go-seek-manual/manualData";
 
 // Detect Client Operating System with specific Ubuntu recognition
 export const detectClientOS = () => {
@@ -132,13 +138,76 @@ export const Products = () => {
     setDetectedOS(detectClientOS());
   }, []);
 
-  const categories = useMemo(() => {
-    const cats = new Set(products.map((p) => p.category));
-    return ["All", ...Array.from(cats)];
+  const [liveNpmData, setLiveNpmData] = useState(null);
+  const [pkgManager, setPkgManager] = useState("npm");
+  const [copiedCmd, setCopiedCmd] = useState(false);
+
+  const liveNpmVersion = liveNpmData?.meta?.version && liveNpmData.meta.version !== "latest"
+    ? liveNpmData.meta.version
+    : null;
+
+  const isNpmPackageProduct = (product) =>
+    product?.id === "npm-go-seek" || Boolean(product?.manualRoute);
+
+  const getInstallCommand = (mgr = pkgManager) => {
+    switch (mgr) {
+      case "pnpm": return "pnpm add go-seek";
+      case "yarn": return "yarn add go-seek";
+      case "bun": return "bun add go-seek";
+      default: return "npm i go-seek";
+    }
+  };
+
+  const handleCopyInstall = async (cmd) => {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedCmd(true);
+      setTimeout(() => setCopiedCmd(false), 1800);
+    } catch (_) { }
+  };
+
+  const handleDownloadLiveManual = () => {
+    const ver = liveNpmVersion || "latest";
+    const filename = `Go-Seek-User-Manual-v${ver}.md`;
+    if (liveNpmData?.rawManualMarkdown) {
+      triggerFileDownload(liveNpmData.rawManualMarkdown, filename);
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = `${import.meta.env.BASE_URL}Go-Seek-User-Manual.md`;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    fetchLiveGoSeekData().then((data) => {
+      if (mounted && data) setLiveNpmData(data);
+    }).catch(() => { });
+    return () => { mounted = false; };
   }, []);
 
+  const enrichedProducts = useMemo(() => {
+    if (!liveNpmVersion) return products;
+    return products.map((p) => {
+      if (p.id !== "npm-go-seek") return p;
+      return {
+        ...p,
+        badge: `npm • v${liveNpmVersion} • MIT`,
+        stats: { ...(p.stats || {}), version: `v${liveNpmVersion} (MIT)` },
+      };
+    });
+  }, [liveNpmVersion]);
+
+  const categories = useMemo(() => {
+    const cats = new Set(enrichedProducts.map((p) => p.category));
+    return ["All", ...Array.from(cats)];
+  }, [enrichedProducts]);
+
   const filteredProducts = useMemo(() => {
-    return products.filter((product) => {
+    return enrichedProducts.filter((product) => {
       const matchesCategory =
         selectedCategory === "All" || product.category === selectedCategory;
 
@@ -152,7 +221,7 @@ export const Products = () => {
 
       return matchesCategory && matchesSearch;
     });
-  }, [selectedCategory, searchQuery]);
+  }, [enrichedProducts, selectedCategory, searchQuery]);
 
   const handleOpenProduct = (product, initialTab = "overview") => {
     setActiveProduct(product);
@@ -243,9 +312,8 @@ export const Products = () => {
                 <button
                   key={category}
                   type="button"
-                  className={`filter-pill ${
-                    selectedCategory === category ? "active" : ""
-                  }`}
+                  className={`filter-pill ${selectedCategory === category ? "active" : ""
+                    }`}
                   onClick={() => setSelectedCategory(category)}
                 >
                   <span>
@@ -363,14 +431,36 @@ export const Products = () => {
                         {t("quick_view")}
                       </button>
 
-                      <button
-                        className="product-btn-download"
-                        onClick={() => handleDownload(product)}
-                        title="Download for Ubuntu / Linux"
-                      >
-                        <SiUbuntu className="me-1 ubuntu-card-icon" />
-                        Download
-                      </button>
+                      {isNpmPackageProduct(product) ? (
+                        <>
+                          <Link
+                            to={product.manualRoute}
+                            className="product-btn-manual"
+                            title="Open User Manual & Search Parameters"
+                          >
+                            <FiBookOpen className="me-1" />
+                            Manual &amp; Params
+                          </Link>
+                          <button
+                            type="button"
+                            className="product-btn-npm"
+                            onClick={() => handleOpenProduct(product, "downloads")}
+                            title="Install go-seek via npm"
+                          >
+                            <FiTerminal className="me-1" />
+                            npm i go-seek
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          className="product-btn-download"
+                          onClick={() => handleDownload(product)}
+                          title="Download Go Seeker for Ubuntu / Linux"
+                        >
+                          <SiUbuntu className="me-1 ubuntu-card-icon" />
+                          Linux Download
+                        </button>
+                      )}
 
                       <a
                         href={product.github || socialprofils.github}
@@ -385,12 +475,7 @@ export const Products = () => {
 
                       <button
                         type="button"
-                        className="product-btn-download"
-                        style={{
-                          background: "rgba(245, 158, 11, 0.16)",
-                          color: "#f59e0b",
-                          border: "1px solid rgba(245, 158, 11, 0.45)",
-                        }}
+                        className="product-btn-issues"
                         onClick={() => setIssuesModalProduct(product)}
                         title={`View ${product.title} Top Issues & Resolved Versions`}
                       >
@@ -437,7 +522,7 @@ export const Products = () => {
                 </button>
               </div>
 
-              {/* Modal Navigation Tabs (Responsive & Clear) */}
+              {/* Modal Navigation Tabs (Responsive & Product-Aware) */}
               <div className="modal-nav-tabs">
                 <button
                   type="button"
@@ -452,8 +537,17 @@ export const Products = () => {
                   className={`modal-tab-btn ${modalTab === "downloads" ? "active" : ""}`}
                   onClick={() => setModalTab("downloads")}
                 >
-                  <FiDownload className="me-1" />
-                  <span>Downloads &amp; Packages</span>
+                  {isNpmPackageProduct(activeProduct) ? (
+                    <>
+                      <FiPackage className="me-1" />
+                      <span>Install via npm</span>
+                    </>
+                  ) : (
+                    <>
+                      <FiDownload className="me-1" />
+                      <span>Linux Downloads</span>
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -461,7 +555,7 @@ export const Products = () => {
                   onClick={() => setModalTab("architecture")}
                 >
                   <FiCpu className="me-1" />
-                  <span>Kernel Architecture</span>
+                  <span>{isNpmPackageProduct(activeProduct) ? "Package Architecture" : "Kernel Architecture"}</span>
                 </button>
               </div>
 
@@ -505,7 +599,9 @@ export const Products = () => {
                           {activeProduct.description}
                         </p>
                         <p className="modal-desc-sub text-muted small mb-0">
-                          Designed with strict zero-guesswork telemetry principles: if a hardware metric cannot be authenticated through Linux kernel interfaces, it is honestly reported rather than fabricated.
+                          {isNpmPackageProduct(activeProduct)
+                            ? "Cross-platform npm library for Node.js (>=20), Electron, and browsers with zero runtime dependencies and no OS download restrictions."
+                            : "Built specifically for Linux distributions (Ubuntu / Debian) with strict zero-guesswork kernel sysfs telemetry."}
                         </p>
                       </div>
                     </div>
@@ -543,55 +639,179 @@ export const Products = () => {
                   </div>
                 )}
 
-                {/* TAB 2: Downloads & Packages */}
+                {/* TAB 2: npm Install Hub (for go-seek package) OR Linux Download Center (for Go Seeker desktop app) */}
                 {modalTab === "downloads" && (
                   <div className="tab-pane-fade" id="ubuntu-download-center">
-                    <UbuntuDownloadCenter
-                      product={activeProduct}
-                      clientOS={detectedOS}
-                      isUbuntuDetected={detectedOS?.isUbuntu || detectedOS?.isLinuxFamily}
-                      onGuideDownload={() =>
-                        triggerFileDownload(
-                          generateUserGuide(activeProduct),
-                          `${activeProduct.title.replace(/\s+/g, "_")}_Ubuntu_User_Guide.txt`
-                        )
-                      }
-                    />
+                    {isNpmPackageProduct(activeProduct) ? (
+                      <div className="npm-install-hub">
+                        <div className="npm-hub-header">
+                          <div className="npm-hub-icon">
+                            <FiPackage />
+                          </div>
+                          <div>
+                            <div className="d-flex align-items-center flex-wrap gap-2">
+                              <h4 className="mb-0 npm-hub-title">Install go-seek from npm</h4>
+                              <span className="npm-hub-version-pill">
+                                v{liveNpmVersion || "latest"} · MIT · 0 Runtime Deps
+                              </span>
+                            </div>
+                            <p className="text-muted small mb-0 mt-1">
+                              Works directly on Windows, Linux, macOS, Electron, and browsers — no OS installer or download restriction required.
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Package Manager Switcher */}
+                        <div className="npm-pm-tabs" role="tablist" aria-label="Package manager">
+                          {["npm", "pnpm", "yarn", "bun"].map((mgr) => (
+                            <button
+                              key={mgr}
+                              type="button"
+                              role="tab"
+                              aria-selected={pkgManager === mgr}
+                              className={`npm-pm-tab ${pkgManager === mgr ? "active" : ""}`}
+                              onClick={() => setPkgManager(mgr)}
+                            >
+                              {mgr}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Copyable Command Box */}
+                        <div className="npm-command-box">
+                          <code>
+                            <span className="npm-prompt">$</span> {getInstallCommand(pkgManager)}
+                          </code>
+                          <button
+                            type="button"
+                            className="npm-copy-btn"
+                            onClick={() => handleCopyInstall(getInstallCommand(pkgManager))}
+                          >
+                            {copiedCmd ? (
+                              <><FiCheck className="me-1" /> Copied</>
+                            ) : (
+                              <><FiCopy className="me-1" /> Copy</>
+                            )}
+                          </button>
+                        </div>
+
+                        {/* Quick Code Usage */}
+                        <pre className="npm-quick-code"><code>{`import { createGoSeek } from "go-seek";
+                          const goSeek = createGoSeek();
+                          const snapshot = await goSeek.getSnapshot({ sections: ["system", "cpu", "memory", "network"] });
+                          console.log(snapshot.cpu);
+                          goSeek.dispose();`}</code></pre>
+
+                        {/* What's New Banner if live changelog loaded */}
+                        {liveNpmData?.latestRelease && (
+                          <div className="npm-whats-new-box">
+                            <div className="npm-whats-new-badge">
+                              <FiZap className="me-1" /> What&apos;s New in v{liveNpmData.latestRelease.version}
+                            </div>
+                            <p className="small mb-0 mt-1">{liveNpmData.latestRelease.summary}</p>
+                          </div>
+                        )}
+
+                        {/* Action Buttons */}
+                        <div className="npm-hub-actions">
+                          <Link
+                            to={activeProduct.manualRoute}
+                            className="npm-hub-btn-primary"
+                            onClick={() => setActiveProduct(null)}
+                          >
+                            <FiBookOpen className="me-2" />
+                            Open User Manual &amp; Parameter Finder
+                          </Link>
+                          <button
+                            type="button"
+                            className="npm-hub-btn-secondary"
+                            onClick={handleDownloadLiveManual}
+                          >
+                            <FiDownload className="me-2" />
+                            Download Manual (.md)
+                          </button>
+                          <a
+                            href="https://www.npmjs.com/package/go-seek"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="npm-hub-btn-secondary"
+                          >
+                            <FiExternalLink className="me-2" />
+                            View on npmjs.com
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <UbuntuDownloadCenter
+                        product={activeProduct}
+                        clientOS={detectedOS}
+                        isUbuntuDetected={detectedOS?.isUbuntu || detectedOS?.isLinuxFamily}
+                        onGuideDownload={() =>
+                          triggerFileDownload(
+                            generateUserGuide(activeProduct),
+                            `${activeProduct.title.replace(/\s+/g, "_")}_Ubuntu_User_Guide.txt`
+                          )
+                        }
+                      />
+                    )}
                   </div>
                 )}
 
-                {/* TAB 3: Kernel Architecture */}
+                {/* TAB 3: Architecture (Package Architecture for go-seek npm, Kernel Architecture for Go Seeker Linux app) */}
                 {modalTab === "architecture" && (
                   <div className="tab-pane-fade">
                     <div className="modal-section mb-4">
                       <h4 className="modal-section-title">
                         <FiCpu className="me-2 text-warning" />
-                        {t("architecture_overview")}
+                        {isNpmPackageProduct(activeProduct) ? "Package Architecture & Exports" : t("architecture_overview")}
                       </h4>
                       <div className="architecture-box p-3 rounded-3 mb-3">
                         <p className="mb-2">{activeProduct.architecture}</p>
                       </div>
 
-                      <div className="arch-breakdown-cards">
-                        <div className="arch-card p-3 mb-2 rounded-2">
-                          <strong className="d-block text-primary small">1. Sandboxed IPC Layer</strong>
-                          <span className="small text-muted">
-                            Strict contextIsolation: true and nodeIntegration: false keeps Chromium renderer decoupled from host root privileges.
-                          </span>
+                      {isNpmPackageProduct(activeProduct) ? (
+                        <div className="arch-breakdown-cards">
+                          <div className="arch-card p-3 mb-2 rounded-2">
+                            <strong className="d-block text-success small">1. Zero-Dependency Native Collectors</strong>
+                            <span className="small text-muted">
+                              Reads host OS, CPU, memory, disk, GPU, USB, PCI, and network details using pure Node.js built-ins and native OS interfaces across Windows, Linux, and macOS.
+                            </span>
+                          </div>
+                          <div className="arch-card p-3 mb-2 rounded-2">
+                            <strong className="d-block text-success small">2. Dual-Target Conditional Exports</strong>
+                            <span className="small text-muted">
+                              Ships separate ESM entrypoints for Node.js/Electron (`go-seek`) and browsers (`go-seek/browser`) with bundled `.d.ts` TypeScript declarations.
+                            </span>
+                          </div>
+                          <div className="arch-card p-3 mb-2 rounded-2">
+                            <strong className="d-block text-success small">3. Availability Envelopes &amp; EventEmitter Monitor</strong>
+                            <span className="small text-muted">
+                              Every section returns `{`{ available, data?, error? }`}` so restricted environments degrade cleanly, paired with `startMonitoring()` and explicit `dispose()`.
+                            </span>
+                          </div>
                         </div>
-                        <div className="arch-card p-3 mb-2 rounded-2">
-                          <strong className="d-block text-primary small">2. Kernel sysfs Telemetry</strong>
-                          <span className="small text-muted">
-                            Direct queries against /sys/devices/system/cpu and /sys/class/thermal sample true hardware clock frequencies continuously.
-                          </span>
+                      ) : (
+                        <div className="arch-breakdown-cards">
+                          <div className="arch-card p-3 mb-2 rounded-2">
+                            <strong className="d-block text-primary small">1. Sandboxed IPC Layer</strong>
+                            <span className="small text-muted">
+                              Strict contextIsolation: true and nodeIntegration: false keeps Chromium renderer decoupled from host root privileges.
+                            </span>
+                          </div>
+                          <div className="arch-card p-3 mb-2 rounded-2">
+                            <strong className="d-block text-primary small">2. Kernel sysfs Telemetry</strong>
+                            <span className="small text-muted">
+                              Direct queries against /sys/devices/system/cpu and /sys/class/thermal sample true hardware clock frequencies continuously.
+                            </span>
+                          </div>
+                          <div className="arch-card p-3 mb-2 rounded-2">
+                            <strong className="d-block text-primary small">3. Reactive Polling Engine</strong>
+                            <span className="small text-muted">
+                              Isolated Electron UtilityProcesses stream delta updates to React gauges without blocking the UI thread.
+                            </span>
+                          </div>
                         </div>
-                        <div className="arch-card p-3 mb-2 rounded-2">
-                          <strong className="d-block text-primary small">3. Reactive Polling Engine</strong>
-                          <span className="small text-muted">
-                            1-second reactive polling loop feeds dynamic React telemetry gauges with minimal CPU overhead.
-                          </span>
-                        </div>
-                      </div>
+                      )}
                     </div>
                   </div>
                 )}

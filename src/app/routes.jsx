@@ -12,6 +12,7 @@ const ChatPage = lazy(() => import("../pages/chat").then((m) => ({ default: m.Ch
 const ProfilePage = lazy(() => import("../pages/profile").then((m) => ({ default: m.ProfilePage })));
 const DonatePage = lazy(() => import("../pages/donate").then((m) => ({ default: m.DonatePage })));
 const PoliciesPage = lazy(() => import("../pages/policies").then((m) => ({ default: m.PoliciesPage })));
+const GoSeekManualPage = lazy(() => import("../pages/go-seek-manual").then((m) => ({ default: m.GoSeekManualPage })));
 
 function RouteFallback() {
   return (
@@ -36,6 +37,8 @@ function AppRoutes() {
         <Routes location={location}>
           <Route path="/" element={<Home />} />
           <Route path="/products" element={<Products />} />
+          <Route path="/products/go-seek-manual" element={<GoSeekManualPage />} />
+          <Route path="/go-seek-manual" element={<GoSeekManualPage />} />
           <Route path="/portfolio" element={<Navigate to="/products" replace />} />
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<ContactUs />} />
