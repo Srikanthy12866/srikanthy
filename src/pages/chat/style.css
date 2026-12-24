@@ -534,6 +534,7 @@
 
 .wa-bubble.is-theirs {
   background: var(--card-bg);
+  border-color: var(--border-color);
   color: var(--text-color);
 }
 
@@ -542,28 +543,60 @@
 }
 
 /* Sharp origami speech-bubble tail on first message of each group */
+.wa-bubble.has-tail.is-mine {
+  border-top-right-radius: 0;
+}
+
 .wa-bubble.has-tail.is-mine::before {
   content: "";
   position: absolute;
   top: -1px;
-  right: -8px;
+  right: -10px;
   width: 0;
   height: 0;
   border-style: solid;
-  border-width: 0 0 9px 9px;
-  border-color: transparent transparent transparent var(--accent-color);
+  border-width: 10px 10px 0 0;
+  border-color: var(--accent-color) transparent transparent transparent;
+}
+
+.wa-bubble.has-tail.is-mine::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -7px;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 7px 7px 0 0;
+  border-color: var(--badge-bg) transparent transparent transparent;
+}
+
+.wa-bubble.has-tail.is-theirs {
+  border-top-left-radius: 0;
 }
 
 .wa-bubble.has-tail.is-theirs::before {
   content: "";
   position: absolute;
   top: -1px;
-  left: -8px;
+  left: -10px;
   width: 0;
   height: 0;
   border-style: solid;
-  border-width: 0 9px 9px 0;
-  border-color: transparent var(--card-border) transparent transparent;
+  border-width: 0 10px 10px 0;
+  border-color: transparent var(--border-color) transparent transparent;
+}
+
+.wa-bubble.has-tail.is-theirs::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -7px;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 7px 7px 0;
+  border-color: transparent var(--card-bg) transparent transparent;
 }
 
 .wa-bubble-text {

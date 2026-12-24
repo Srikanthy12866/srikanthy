@@ -300,10 +300,10 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         if (activeThread && !safe.some((t) => t.id === activeThread.id)) {
           setActiveThread(null);
           setMessages([]);
-        } else if (!activeThread && safe.length > 0 && window.innerWidth >= 992) {
-          const preferred = initialParticipantEmail
-            ? safe.find((t) => (t.participantEmail || "").toLowerCase() === initialParticipantEmail.toLowerCase()) || safe[0]
-            : safe[0];
+        } else if (!activeThread && initialParticipantEmail && safe.length > 0) {
+          const preferred = safe.find(
+            (t) => (t.participantEmail || "").toLowerCase() === initialParticipantEmail.toLowerCase()
+          );
           if (preferred) {
             await loadAdminThreadMessages(preferred.id, true);
           }
@@ -348,9 +348,9 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       if (document.visibilityState === "hidden") return;
       if (isAdmin) {
         loadAdminThreads(true);
-        if (activeThread?.id) loadAdminThreadMessages(activeThread.id, true);
+        if (activeThread?.id && document.hasFocus()) loadAdminThreadMessages(activeThread.id, true);
       } else {
-        loadUserChat(true);
+        if (document.hasFocus()) loadUserChat(true);
       }
       loadPresence();
     };
@@ -566,24 +566,35 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     return messages.filter((m) => (m.content || "").toLowerCase().includes(q));
   }, [messages, msgSearch]);
 
-  // Compute honest read receipts for outgoing messages using unreadByUser / unreadByAdmin
-  const readCutoffIndex = useMemo(() => {
-    const unreadCount = isAdmin
-      ? Number(activeThread?.unreadByUser || 0)
-      : Number(activeThread?.unreadByAdmin || 0);
-    if (unreadCount <= 0) return messages.length;
-    let remaining = unreadCount;
-    for (let i = messages.length - 1; i >= 0; i -= 1) {
-      const m = messages[i];
-      if (m.__pending || m.__failed) continue;
-      const isMine = isAdmin ? m.senderRole === "ADMIN" : m.senderRole !== "ADMIN";
-      if (isMine) {
-        remaining -= 1;
-        if (remaining <= 0) return i;
+  // Compute honest read receipts for both sides without defaulting unknown counts to "read"
+  const computeReadCutoff = useCallback(
+    (senderIsAdmin, rawUnread) => {
+      if (typeof rawUnread !== "number" || !Number.isFinite(rawUnread)) return 0;
+      if (rawUnread <= 0) return messages.length;
+      let remaining = rawUnread;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        const m = messages[i];
+        if (m.__pending || m.__failed) continue;
+        const msgIsAdmin = m.senderRole === "ADMIN";
+        if (msgIsAdmin === senderIsAdmin) {
+          remaining -= 1;
+          if (remaining <= 0) return i;
+        }
       }
-    }
-    return 0;
-  }, [messages, activeThread?.unreadByAdmin, activeThread?.unreadByUser, isAdmin]);
+      return 0;
+    },
+    [messages]
+  );
+
+  const adminReadCutoff = useMemo(
+    () => computeReadCutoff(true, activeThread?.unreadByUser),
+    [computeReadCutoff, activeThread?.unreadByUser]
+  );
+
+  const userReadCutoff = useMemo(
+    () => computeReadCutoff(false, activeThread?.unreadByAdmin),
+    [computeReadCutoff, activeThread?.unreadByAdmin]
+  );
 
   // Auth submit handler (preserved verbatim)
   const handleAuthSubmit = async (e) => {
@@ -1233,7 +1244,12 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                   const showDate = !prev || dayKey(prev.createdAt) !== dayKey(msg.createdAt);
                   const isGroupStart = showDate || !prev || prev.senderRole !== msg.senderRole;
                   const originalIndex = messages.indexOf(msg);
-                  const isRead = isMine && !msg.__pending && !msg.__failed && originalIndex >= 0 && originalIndex < readCutoffIndex;
+                  const msgIsAdmin = msg.senderRole === "ADMIN";
+                  const isRead =
+                    !msg.__pending &&
+                    !msg.__failed &&
+                    originalIndex >= 0 &&
+                    originalIndex < (msgIsAdmin ? adminReadCutoff : userReadCutoff);
 
                   return (
                     <React.Fragment key={msg.id}>
@@ -1247,21 +1263,19 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
                           <span className="wa-bubble-text">{msg.content}</span>
                           <span className="wa-bubble-meta">
                             <span className="wa-bubble-time">{fmtClockTime(msg.createdAt)}</span>
-                            {isMine && (
-                              msg.__pending ? (
-                                <FiClock size={12} className="wa-clock" aria-label="Sending" />
-                              ) : msg.__failed ? (
-                                <button
-                                  type="button"
-                                  className="wa-retry-btn"
-                                  title={msg.__error || "Failed to send — click to retry"}
-                                  onClick={() => void sendText(msg.content, msg.id)}
-                                >
-                                  Retry
-                                </button>
-                              ) : (
-                                <DoubleCheck read={isRead} />
-                              )
+                            {msg.__pending ? (
+                              <FiClock size={12} className="wa-clock" aria-label="Sending" />
+                            ) : msg.__failed ? (
+                              <button
+                                type="button"
+                                className="wa-retry-btn"
+                                title={msg.__error || "Failed to send — click to retry"}
+                                onClick={() => void sendText(msg.content, msg.id)}
+                              >
+                                Retry
+                              </button>
+                            ) : (
+                              <DoubleCheck read={isRead} />
                             )}
                           </span>
                         </div>
