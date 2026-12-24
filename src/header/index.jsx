@@ -144,15 +144,15 @@ const Headermain = () => {
               </Link>
             )}
 
-            {/* Software Support & Developer Tips Link for Guests */}
+            {/* Developer Sponsorship Link */}
             <Link
-              to="/support/goseek"
-              className={`header-admin-pill ${location.pathname.startsWith("/support") ? "is-current-route" : ""}`}
-              aria-current={location.pathname.startsWith("/support") ? "page" : undefined}
-              title="Software Support & Developer Tips"
+              to="/sponsor"
+              className={`header-admin-pill ${location.pathname === "/sponsor" ? "is-current-route" : ""}`}
+              aria-current={location.pathname === "/sponsor" ? "page" : undefined}
+              title="Sponsor Software & Open-Source Work"
             >
               <FiHeart size={15} />
-              <span className="d-none d-sm-inline">Support</span>
+              <span className="d-none d-sm-inline">Sponsor</span>
             </Link>
 
             {/* Admin Menu: Visible to Guests (Admin Login) and Admins */}

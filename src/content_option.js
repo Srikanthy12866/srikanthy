@@ -1,3 +1,5 @@
+import { getActiveServiceUrls } from "./utils/serviceUrls";
+
 const logotext = "Srikanth";
 const meta = {
     title: "Yepalagunta Srikanth | Full-Stack & Distributed Systems Engineer",
@@ -141,6 +143,42 @@ const products = [
             accuracy: "Kernel Native (/sys)",
         },
     },
+    {
+        id: "npm-go-seek",
+        title: "go-seek (npm Package)",
+        tagline: "Cross-Platform OS & Hardware Information Package for Node.js, Electron & Browsers",
+        category: "Open-Source npm Packages",
+        badge: "npm • v0.1.2 • MIT",
+        status: "Published",
+        img: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80",
+        description: "A lightweight, dual-target npm library (npm install go-seek) providing cross-platform operating-system and hardware telemetry utilities for Node.js, Electron main/utility processes, and browsers. Built with TypeScript and ESM exports on top of systeminformation v6, it exposes typed snapshot, CPU, memory, OS, and capability-discovery APIs across Windows, Linux, and macOS.",
+        architecture: "TypeScript ESM package bundled with tsup and tested with Vitest. Ships conditional package exports (node vs. browser) with generated .d.ts type declarations and a createGoSeek() lifecycle contract featuring explicit dispose() cleanup.",
+        techStack: [
+            "TypeScript",
+            "Node.js (>=20)",
+            "npm",
+            "systeminformation",
+            "Electron",
+            "tsup",
+            "Vitest",
+        ],
+        features: [
+            "Simple install via npm install go-seek with full TypeScript declaration files (.d.ts)",
+            "Dual-target conditional exports for Node.js / Electron main process and browser runtimes",
+            "Cross-platform support across Windows, Linux, and macOS",
+            "Structured availability envelopes for getSnapshot(), getMetrics(), and getCapabilities()",
+            "Zero Electron renderer Node-integration requirement for safe IPC-based usage",
+            "Automated build & test pipeline using tsup, Vitest, and prepublishOnly checks",
+        ],
+        link: "https://github.com/Srikanthy12866/npm-go-seek",
+        github: "https://github.com/Srikanthy12866/npm-go-seek",
+        stats: {
+            version: "v0.1.2 (MIT)",
+            runtime: "Node >=20 / Browser",
+            bundler: "tsup + TypeScript",
+            testing: "Vitest",
+        },
+    },
 ];
 
 const dataportfolio = products.map((p) => ({
@@ -149,9 +187,10 @@ const dataportfolio = products.map((p) => ({
     link: p.link,
 }));
 
-// Backend API configuration for Contact & Tickets (Microservice deployed on Render)
-const BACKEND_BASE_URL = import.meta.env.VITE_BACKEND_URL || "https://go-seek-backend.onrender.com";
-const AUTH_BASE_URL = import.meta.env.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com";
+// Backend API configuration for Contact & Tickets (Auto-rotates Days 1–15 / Days 16–31 on Render)
+const activeServiceUrls = getActiveServiceUrls();
+const BACKEND_BASE_URL = activeServiceUrls.backendUrl;
+const AUTH_BASE_URL = activeServiceUrls.authUrl;
 
 const contactConfig = {
     YOUR_EMAIL: "srikanthy12866@gmail.com",
@@ -172,8 +211,7 @@ const contactConfig = {
     grievancesEndpoint: `${BACKEND_BASE_URL}/api/grievances`,
     myGrievancesEndpoint: `${BACKEND_BASE_URL}/api/grievances/my`,
     adminGrievancesEndpoint: `${BACKEND_BASE_URL}/api/grievances/admin/all`,
-    donationsEndpoint: `${BACKEND_BASE_URL}/api/support/goseek`,
-    supportEndpoint: `${BACKEND_BASE_URL}/api/support/goseek`,
+    donationsEndpoint: `${BACKEND_BASE_URL}/api/donations`,
     adminAiEndpoint: `${BACKEND_BASE_URL}/api/admin/ai`,
 };
 

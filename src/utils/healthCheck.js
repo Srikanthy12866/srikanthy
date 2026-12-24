@@ -1,51 +1,65 @@
 /**
- * Direct Microservice Health Check & Anti-Cold-Start Keep-Alive Utility
- * Pings all Render backend microservices (go-seek-backend, auth-service, email-service, and ai-ticket-agent)
- * immediately on load and every 10 minutes (600,000 ms) to prevent Render free-tier idle spin-down.
+ * Smart DR Gateway Health Check & Keep-Alive Utility
+ * Pings the Cloudflare Worker DR Gateway (/gateway/status) every 10 minutes
+ * so the active half-month Render slot stays warm and failed services auto-failover.
  */
-
-const GO_SEEK_BACKEND_HEALTH = `${import.meta.env.VITE_BACKEND_URL || "https://go-seek-backend.onrender.com"}/api/health`;
-const AUTH_SERVICE_HEALTH = `${import.meta.env.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com"}/api/health`;
-const EMAIL_SERVICE_HEALTH = `${import.meta.env.VITE_EMAIL_URL || "https://email-service-9yg3.onrender.com"}/api/health`;
-const AI_AGENT_HEALTH = `${import.meta.env.VITE_AI_AGENT_URL || "https://atonomous-agent.onrender.com"}/api/health`;
+import { DR_GATEWAY_URL, getActiveSlotKey } from "./serviceUrls";
 
 export const KEEP_ALIVE_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 
 export async function pingMicroservices() {
-  const ping = async (name, url) => {
-    const start = Date.now();
-    try {
-      const res = await fetch(url, {
-        method: "GET",
-        mode: "cors",
-        cache: "no-cache",
-      });
-      const data = await res.json().catch(() => null);
-      const elapsed = Date.now() - start;
-      if (import.meta.env.DEV) {
-        console.log(`[HealthCheck] ${name} status ${res.status} in ${elapsed}ms`);
-      }
-      return { name, ok: res.ok, status: res.status, data, elapsed };
-    } catch (err) {
-      if (import.meta.env.DEV) {
-        console.warn(`[HealthCheck] ${name} connecting:`, err.message);
-      }
-      return { name, ok: false, error: err.message };
-    }
-  };
+  const slot = getActiveSlotKey();
+  const start = Date.now();
+  try {
+    const gwRes = await fetch(`${DR_GATEWAY_URL}/gateway/status`, {
+      method: "GET",
+      mode: "cors",
+      cache: "no-cache",
+    });
+    const gwData = await gwRes.json().catch(() => null);
+    const elapsed = Date.now() - start;
+    const services = gwData?.services || {};
 
-  return Promise.all([
-    ping("go-seek-backend", GO_SEEK_BACKEND_HEALTH),
-    ping("auth-service", AUTH_SERVICE_HEALTH),
-    ping("email-service", EMAIL_SERVICE_HEALTH),
-    ping("ai-ticket-agent", AI_AGENT_HEALTH),
-  ]);
+    return [
+      {
+        name: "go-seek-backend",
+        ok: Boolean(services.backend?.ok || gwRes.ok),
+        slot: services.backend?.activeSlot || slot,
+        failover: Boolean(services.backend?.failover),
+        elapsed,
+      },
+      {
+        name: "auth-service",
+        ok: Boolean(services.auth?.ok || gwRes.ok),
+        slot: services.auth?.activeSlot || slot,
+        failover: Boolean(services.auth?.failover),
+        elapsed,
+      },
+      {
+        name: "email-service",
+        ok: Boolean(services.email?.ok || gwRes.ok),
+        slot: services.email?.activeSlot || slot,
+        failover: Boolean(services.email?.failover),
+        elapsed,
+      },
+      {
+        name: "ai-ticket-agent",
+        ok: Boolean(services.aiAgent?.ok || gwRes.ok),
+        slot: services.aiAgent?.activeSlot || slot,
+        failover: Boolean(services.aiAgent?.failover),
+        elapsed,
+      },
+    ];
+  } catch (err) {
+    return [
+      { name: "go-seek-backend", ok: false, error: err.message, slot, failover: false },
+      { name: "auth-service", ok: false, error: err.message, slot, failover: false },
+      { name: "email-service", ok: false, error: err.message, slot, failover: false },
+      { name: "ai-ticket-agent", ok: false, error: err.message, slot, failover: false },
+    ];
+  }
 }
 
-/**
- * Starts an immediate wakeup ping followed by a 10-minute periodic keep-alive heartbeat.
- * Returns a cleanup callback to stop the timer on unmount.
- */
 export function startMicroserviceKeepAlive(intervalMs = KEEP_ALIVE_INTERVAL_MS) {
   pingMicroservices().catch(() => {});
   const timerId = setInterval(() => {

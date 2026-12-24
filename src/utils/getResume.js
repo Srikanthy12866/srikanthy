@@ -6,7 +6,9 @@
 
 import { fetchWithTimeout } from './httpClient.js';
 
-const BACKEND_URL = import.meta.env?.VITE_BACKEND_URL || 'https://go-seek-backend.onrender.com';
+import { DR_GATEWAY_URL } from './serviceUrls.js';
+
+const BACKEND_URL = import.meta.env?.VITE_BACKEND_URL || DR_GATEWAY_URL;
 
 export function sanitizeResumeFilename(rawName, fallback = 'Srikanth_Yepalagunta_Resume.pdf') {
   const safeFallback =

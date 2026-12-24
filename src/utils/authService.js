@@ -9,8 +9,10 @@
 import { validateEmail, validateName, validatePassword, validateMessageBody, validateOtpCode } from "./validation.js";
 import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "./httpClient.js";
 
+import { DR_GATEWAY_URL } from "./serviceUrls.js";
+
 const AUTH_BASE_URL =
-  import.meta.env?.VITE_AUTH_URL || "https://auth-service-v3f4.onrender.com";
+  import.meta.env?.VITE_AUTH_URL || DR_GATEWAY_URL;
 
 export const ADMIN_ASSET_CATALOG = [
   { key: "asset:admin:dashboard", label: "Dashboard & Analytics" },

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
-import { Container, Row, Col, Alert, Button, Badge, Spinner } from "react-bootstrap";
+import { Container, Row, Col, Alert, Button, Badge, Spinner, Modal } from "react-bootstrap";
 import QRCode from "qrcode";
 import {
   FiHeart,
@@ -65,6 +65,8 @@ export const DonatePage = () => {
 
   const [utrNumber, setUtrNumber] = useState("");
   const [submittingUtr, setSubmittingUtr] = useState(false);
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+  const [showThankYouModal, setShowThankYouModal] = useState(false);
 
   const [trackCode, setTrackCode] = useState("");
   const [tracking, setTracking] = useState(false);
@@ -90,6 +92,58 @@ export const DonatePage = () => {
       }
     };
     loadConfig();
+
+    const params = new URLSearchParams(window.location.search);
+    const returnCode = params.get("code");
+    const gateway = params.get("gateway");
+    if (returnCode && gateway === "phonepe") {
+      setTrackCode(returnCode.trim().toUpperCase());
+      fetchWithTimeout(
+        `${contactConfig.donationsEndpoint}/phonepe/status/${encodeURIComponent(returnCode.trim().toUpperCase())}`,
+        { method: "GET", headers: { Accept: "application/json" } },
+        20000
+      )
+        .then(async (res) => {
+          const data = await safeParseJson(res);
+          if (!res.ok) {
+            throw new Error(extractApiErrorMessage(data, "Unable to verify PhonePe transaction.", res.status));
+          }
+          if (!cancelled) {
+            setIntent(data);
+            setTrackedDonation(data);
+            if (data.status === "VERIFIED") {
+              setShowThankYouModal(true);
+              setAlert({
+                show: true,
+                variant: "success",
+                message: `Thank you! PhonePe UPI payment (${data.donationCode}) was automatically verified. A receipt has been sent to your email.`,
+              });
+            } else if (data.status === "FAILED") {
+              setAlert({
+                show: true,
+                variant: "danger",
+                message: `PhonePe UPI payment (${data.donationCode}) failed or was declined.`,
+              });
+            } else {
+              setAlert({
+                show: true,
+                variant: "info",
+                message: `PhonePe transaction (${data.donationCode}) is currently ${data.status}. You can re-check status below.`,
+              });
+            }
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setAlert({
+              show: true,
+              variant: "warning",
+              message: err.message || "Could not verify PhonePe payment automatically. Check your receipt code below.",
+            });
+          }
+        });
+    }
+
     return () => {
       cancelled = true;
     };
@@ -179,6 +233,61 @@ export const DonatePage = () => {
     };
   }, [intent?.upiUri]);
 
+  // Live payment confirmation poller: shows loader while waiting for server verification,
+  // and automatically displays the Thank You popup once money is received (status === VERIFIED).
+  useEffect(() => {
+    if (!intent?.donationCode || intent?.status !== "INITIATED") {
+      setAwaitingConfirmation(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    let attempts = 0;
+    const maxAttempts = 75; // ~5 minutes at 4s intervals
+    setAwaitingConfirmation(true);
+
+    const pollStatus = async () => {
+      attempts += 1;
+      if (attempts > maxAttempts) {
+        if (!cancelled) setAwaitingConfirmation(false);
+        return;
+      }
+      try {
+        const isPhonePe = intent.paymentMethod === "PHONEPE_PG";
+        const url = isPhonePe
+          ? `${contactConfig.donationsEndpoint}/phonepe/status/${encodeURIComponent(intent.donationCode)}`
+          : `${contactConfig.donationsEndpoint}/track/${encodeURIComponent(intent.donationCode)}`;
+        const res = await fetchWithTimeout(
+          url,
+          { method: "GET", headers: { Accept: "application/json" } },
+          15000
+        );
+        if (!res.ok) return;
+        const updated = await safeParseJson(res);
+        if (cancelled || !updated) return;
+
+        if (updated.status === "VERIFIED") {
+          setAwaitingConfirmation(false);
+          setIntent(updated);
+          setTrackedDonation(updated);
+          setShowThankYouModal(true);
+        } else if (updated.status === "FAILED" || updated.status === "REJECTED") {
+          setAwaitingConfirmation(false);
+          setIntent(updated);
+          setTrackedDonation(updated);
+        }
+      } catch {
+        // Keep polling silently
+      }
+    };
+
+    const intervalId = setInterval(pollStatus, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [intent?.donationCode, intent?.status, intent?.paymentMethod]);
+
   const handleAmountChange = (val) => {
     const raw = String(val ?? "");
     if (raw.includes("-")) {
@@ -244,6 +353,10 @@ export const DonatePage = () => {
 
     setCreatingIntent(true);
     try {
+      const usePhonePe = Boolean(config?.phonepeConfigured);
+      const endpoint = usePhonePe
+        ? `${contactConfig.donationsEndpoint}/phonepe/order`
+        : `${contactConfig.donationsEndpoint}/intent`;
       const res = await fetchWithTimeout(
         endpoint,
         {
@@ -273,9 +386,9 @@ export const DonatePage = () => {
       setTrackCode(data.donationCode);
       setUtrNumber("");
       setTurnstileResetKey((k) => k + 1);
-
-      if (usePhonePe && data.checkoutUrl) {
+      if (usePhonePe && data?.checkoutUrl) {
         window.location.assign(data.checkoutUrl);
+        return;
       }
     } catch (err) {
       setAlert({
@@ -379,6 +492,8 @@ export const DonatePage = () => {
   const startNewDonation = () => {
     setIntent(null);
     setUtrNumber("");
+    setShowThankYouModal(false);
+    setAwaitingConfirmation(false);
     setIdempotencyKey(generateIdempotencyKey());
     setFormLoadedAt(Date.now());
   };
@@ -389,7 +504,7 @@ export const DonatePage = () => {
     <HelmetProvider>
       <Container className="donate-page-container py-4">
         <Helmet>
-          <title>{`Software Support & Developer Tips | ${meta.title}`}</title>
+          <title>{`Sponsor & Support | ${meta.title}`}</title>
           <meta
             name="description"
             content="Support ongoing software maintenance, bug fixes, and open-source engineering by Yepalagunta Srikanth via PhonePe UPI, Direct UPI, or GitHub Sponsors."
@@ -398,12 +513,11 @@ export const DonatePage = () => {
 
         <div className="donate-hero mb-4">
           <div className="donate-pill mb-2">
-            <FiHeart size={13} /> SOFTWARE SUPPORT &amp; DEVELOPER TIPS
+            <FiHeart size={13} /> OPEN-SOURCE &amp; SOFTWARE SUPPORT · COMMERCIAL SPONSORSHIP
           </div>
-          <h1 className="h2 fw-bold mb-1">Support Ongoing Software Maintenance &amp; Open-Source Work</h1>
+          <h1 className="h2 fw-bold mb-1">Sponsor My Open-Source &amp; Software Engineering Work</h1>
           <p className="text-muted small mb-0">
-            Fund hosting, bug fixes, and new releases for Go Seeker and developer tools via PhonePe Payment Gateway,
-            Direct UPI, or GitHub Sponsors.
+            Support ongoing software R&amp;D, hosting, and maintenance via Indian UPI / PhonePe PG or GitHub Sponsors.
           </p>
         </div>
 
@@ -688,6 +802,15 @@ export const DonatePage = () => {
                         </Col>
                       </Row>
 
+                      {awaitingConfirmation && (
+                        <Alert variant="info" className="d-flex align-items-center gap-2 mb-3">
+                          <Spinner animation="border" size="sm" />
+                          <div className="small">
+                            <strong>Waiting for payment confirmation…</strong> Keep this window open after scanning &amp; paying; your receipt will appear automatically once verified.
+                          </div>
+                        </Alert>
+                      )}
+
                       <form onSubmit={handleSubmitUtr} className="p-3 rounded-3 border">
                         <label className="form-label small fw-semibold mb-1">
                           Step 2: Enter 12-Digit UPI Reference / UTR Number *
@@ -815,7 +938,55 @@ export const DonatePage = () => {
             </div>
           </Col>
         </Row>
+
+        <div className="mt-4 pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
+          <span>Operated by Yepalagunta Srikanth (Software Services &amp; Open-Source Support · Hyderabad, India)</span>
+          <div className="d-flex flex-wrap gap-3">
+            <Link to="/privacy-policy">Privacy Policy</Link>
+            <Link to="/terms">Terms &amp; Conditions</Link>
+            <Link to="/refund-policy">Refund &amp; Cancellation Policy</Link>
+            <Link to="/contact">Contact</Link>
+          </div>
+        </div>
       </Container>
+
+      <Modal show={showThankYouModal} onHide={() => setShowThankYouModal(false)} centered>
+        <Modal.Header closeButton>
+          <Modal.Title className="d-flex align-items-center gap-2">
+            <FiCheckCircle className="text-success" /> Thank You for Your Support!
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p className="mb-2">
+            Your contribution of{" "}
+            <strong>
+              {intent?.currency === "USD" ? "$" : "₹"}
+              {intent?.amountInr ? Number(intent.amountInr).toFixed(2) : "0.00"} {intent?.currency || "INR"}
+            </strong>{" "}
+            has been received and verified.
+          </p>
+          <div className="p-3 rounded-3 border small">
+            <div className="d-flex justify-content-between mb-1">
+              <span className="text-muted">Receipt Code</span>
+              <code>{intent?.donationCode}</code>
+            </div>
+            {(intent?.gatewayPaymentId || intent?.utrNumber) && (
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">Payment Ref</span>
+                <code>{intent?.gatewayPaymentId || intent?.utrNumber}</code>
+              </div>
+            )}
+          </div>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="outline-secondary" size="sm" onClick={startNewDonation}>
+            Make Another Contribution
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => setShowThankYouModal(false)}>
+            Done
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </HelmetProvider>
   );
 };

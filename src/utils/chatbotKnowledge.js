@@ -10,8 +10,9 @@ import {
   socialprofils,
 } from "../content_option";
 
-const AI_AGENT_BASE_URL =
-  import.meta.env.VITE_AI_AGENT_URL || "https://atonomous-agent.onrender.com";
+import { AI_AGENT_URL } from "./serviceUrls.js";
+
+const AI_AGENT_BASE_URL = AI_AGENT_URL;
 
 export const ASSISTANT_ENDPOINT = `${AI_AGENT_BASE_URL.replace(/\/+$/, "")}/api/public/assistant/chat`;
 
@@ -305,8 +306,8 @@ export function buildLocalAnswer(rawQuery) {
   if (q.includes("donat") || q.includes("support") || q.includes("upi") || q.includes("sponsor") || q.includes("phonepe")) {
     return {
       reply:
-        "You can support Srikanth’s ongoing software maintenance and open-source tools on the Software Support & Developer Tips page (/support/goseek) via PhonePe Payment Gateway (UPI/Cards), Direct UPI (0% fee, ₹1+), or GitHub Sponsors (0% fee).",
-      suggestedLinks: [{ label: "Software Support & Tips", path: "/support/goseek" }],
+        "You can support Srikanth’s open-source and product development on the Developer Sponsorship page (/sponsor) with 0% platform fees — either via GitHub Sponsors (github.com/sponsors/Srikanthy12866, one-time or monthly with automatic verification) or UPI / PhonePe PG (from ₹1 upwards).",
+      suggestedLinks: [{ label: "Support / Sponsor", path: "/sponsor" }],
       followUpQuestions: [
         "What products has Srikanth built?",
         "Who is Srikanth Yepalagunta?",
