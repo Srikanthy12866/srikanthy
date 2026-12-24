@@ -70,7 +70,7 @@ export function GoSeekManualPage() {
     return list.filter((item) => {
       if (category !== "All" && item.category !== category) return false;
       if (!q) return true;
-      const haystack = `${item.name} ${item.category} ${item.description} ${item.example || ""}`.toLowerCase();
+      const haystack = `${item.name} ${item.category} ${item.description} ${item.browserCompatible || ""} ${item.osSupport || ""} ${item.example || ""}`.toLowerCase();
       return haystack.includes(q);
     });
   }, [liveData, query, category]);
@@ -298,10 +298,12 @@ export function GoSeekManualPage() {
                 <table className="manual-param-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "24%" }}>Method / Parameter</th>
-                      <th style={{ width: "20%" }}>Section / Category</th>
-                      <th style={{ width: "42%" }}>How It Works</th>
-                      <th style={{ width: "14%", textAlign: "right" }}>Example</th>
+                      <th style={{ width: "20%" }}>Method / Parameter</th>
+                      <th style={{ width: "16%" }}>Section / Category</th>
+                      <th style={{ width: "28%" }}>How It Works</th>
+                      <th style={{ width: "14%" }}>Browser Compatible</th>
+                      <th style={{ width: "12%" }}>OS Support</th>
+                      <th style={{ width: "10%", textAlign: "right" }}>Example</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -317,6 +319,12 @@ export function GoSeekManualPage() {
                             <td className="manual-mono manual-method-cell">{item.name}</td>
                             <td><span className="manual-cat-tag">{item.category}</span></td>
                             <td className="manual-desc-cell">{item.description || "Returns structured telemetry data."}</td>
+                            <td>
+                              <span className={`manual-compat-pill compat-${item.browserLevel || "no"}`}>
+                                {item.browserCompatible || "No (Node / Electron)"}
+                              </span>
+                            </td>
+                            <td className="manual-os-cell">{item.osSupport || "Windows · Linux · macOS"}</td>
                             <td style={{ textAlign: "right" }}>
                               <button
                                 type="button"
@@ -334,7 +342,7 @@ export function GoSeekManualPage() {
                           </tr>
                           {isOpen && (
                             <tr className="manual-example-row">
-                              <td colSpan={4}>
+                              <td colSpan={6}>
                                 <div className="manual-example-drawer">
                                   <div className="d-flex justify-content-between align-items-center mb-2">
                                     <span className="manual-example-label">
@@ -358,7 +366,7 @@ export function GoSeekManualPage() {
                     })}
                     {filteredParams.length === 0 && (
                       <tr>
-                        <td colSpan={4} className="text-center py-4 text-muted">
+                        <td colSpan={6} className="text-center py-4 text-muted">
                           No methods match &ldquo;{query}&rdquo; in <strong>{category}</strong>.
                         </td>
                       </tr>

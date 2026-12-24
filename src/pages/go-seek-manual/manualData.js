@@ -48,6 +48,51 @@ async function fetchJsonSafe(url, timeoutMs = 8000) {
 }
 
 /**
+ * Infers Browser compatibility and OS support for any scraped go-seek method.
+ */
+export function inferCompatibility(rawName, category = "") {
+  const fnName = String(rawName || "").replace(/\(.*$/, "").trim();
+  const cat = String(category || "").toLowerCase();
+
+  const browserOnlyFns = new Set(["createBrowserGoSeek", "BrowserGoSeek"]);
+  const dualRuntimeFns = new Set([
+    "createGoSeek",
+    "getCapabilities",
+    "getSnapshot",
+    "getSystemInfo",
+    "getCpuInfo",
+    "getMetrics",
+    "dispose",
+    "GoSeekError",
+    "createGoSeekError",
+    "isGoSeekError",
+  ]);
+
+  if (browserOnlyFns.has(fnName) || cat.includes("browser")) {
+    return {
+      browserCompatible: "Yes",
+      browserLevel: "yes",
+      osSupport: "All Browsers",
+    };
+  }
+
+  if (dualRuntimeFns.has(fnName)) {
+    const isErrorUtil = fnName.includes("Error");
+    return {
+      browserCompatible: isErrorUtil ? "Yes" : "Partial (via go-seek/browser)",
+      browserLevel: isErrorUtil ? "yes" : "partial",
+      osSupport: "Windows · Linux · macOS · Browser",
+    };
+  }
+
+  return {
+    browserCompatible: "No (Node / Electron)",
+    browserLevel: "no",
+    osSupport: "Windows · Linux · macOS",
+  };
+}
+
+/**
  * Generates an idiomatic, runnable JS usage example for any scraped go-seek method
  * so every row in the API table shows exactly how the method works.
  */
@@ -145,6 +190,7 @@ export function parseParametersFromMarkdown(markdown = "") {
       if (!existing.returns && returns) existing.returns = returns;
       return;
     }
+    const compat = inferCompatibility(cleaned, category);
     items.set(key, {
       name: cleaned,
       category: category || "General",
@@ -152,6 +198,9 @@ export function parseParametersFromMarkdown(markdown = "") {
       returns: returns || "JSON / Promise",
       description: String(description || "").replace(/`/g, "").replace(/\*\*/g, "").trim(),
       example: buildMethodExample(cleaned, category),
+      browserCompatible: compat.browserCompatible,
+      browserLevel: compat.browserLevel,
+      osSupport: compat.osSupport,
     });
   };
 
