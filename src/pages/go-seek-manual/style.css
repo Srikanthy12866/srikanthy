@@ -473,3 +473,22 @@
   color: #cbd5e1;
   line-height: 1.35;
 }
+
+.manual-runtime-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+.manual-runtime-legend strong {
+  color: #e2e8f0;
+}
+.manual-runtime-legend code {
+  color: #34d399;
+}

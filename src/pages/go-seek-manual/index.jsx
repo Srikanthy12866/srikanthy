@@ -293,16 +293,22 @@ export function GoSeekManualPage() {
                 ))}
               </div>
 
+              {/* Compact Runtime Legend */}
+              <div className="manual-runtime-legend">
+                <span><strong>Browser (FE):</strong> Accessible from frontend frameworks (React, Vue, Angular) running in a browser via <code>go-seek/browser</code>.</span>
+                <span><strong>OS Support (Backend):</strong> Node.js / Electron access to native OS &amp; firmware interfaces.</span>
+              </div>
+
               {/* Structured Table with Expandable Per-Method Runnable Examples */}
               <div className="table-responsive manual-table-wrap">
                 <table className="manual-param-table">
                   <thead>
                     <tr>
                       <th style={{ width: "18%" }}>Method / Parameter</th>
-                      <th style={{ width: "17%" }}>Section</th>
-                      <th style={{ width: "31%" }}>How It Works</th>
-                      <th style={{ width: "11%" }}>Browser</th>
-                      <th style={{ width: "14%" }}>OS Support</th>
+                      <th style={{ width: "16%" }}>Section</th>
+                      <th style={{ width: "30%" }}>How It Works</th>
+                      <th style={{ width: "13%" }} title="Can be called from browser frontend frameworks (React, Vue, Angular)">Browser (FE)</th>
+                      <th style={{ width: "14%" }} title="Backend Node.js access to OS and firmware interfaces">OS Support (Node.js)</th>
                       <th style={{ width: "9%", textAlign: "right" }}>Example</th>
                     </tr>
                   </thead>

@@ -13,7 +13,7 @@ export const GO_SEEK_SOURCES = {
   rawBaseUrl: "https://raw.githubusercontent.com/Srikanthy12866/npm-go-seek/main",
 };
 
-const CACHE_KEY = "goseek.npm.live.v2";
+const CACHE_KEY = "goseek.npm.live.v3";
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 async function fetchTextSafe(url, timeoutMs = 8000) {
@@ -48,7 +48,8 @@ async function fetchJsonSafe(url, timeoutMs = 8000) {
 }
 
 /**
- * Infers Browser compatibility and OS support for any scraped go-seek method.
+ * Infers Browser (Frontend framework) compatibility and OS Support (Backend Node.js
+ * OS/firmware interface accessibility) for any scraped go-seek method.
  */
 export function inferCompatibility(rawName, category = "") {
   const fnName = String(rawName || "").replace(/\(.*$/, "").trim();
@@ -70,26 +71,28 @@ export function inferCompatibility(rawName, category = "") {
 
   if (browserOnlyFns.has(fnName) || cat.includes("browser")) {
     return {
-      browserCompatible: "Yes",
-      browserShort: "✓ Yes",
+      browserCompatible: "Yes — callable directly from browser FE frameworks (React, Vue, Angular) via go-seek/browser",
+      browserShort: "✓ Yes (FE)",
       browserLevel: "yes",
-      osSupport: "All Browsers",
+      osSupport: "N/A (Browser FE)",
     };
   }
 
   if (dualRuntimeFns.has(fnName)) {
     const isErrorUtil = fnName.includes("Error");
     return {
-      browserCompatible: isErrorUtil ? "Yes (All Runtimes)" : "Partial (via go-seek/browser)",
-      browserShort: isErrorUtil ? "✓ Yes" : "◐ Partial",
+      browserCompatible: isErrorUtil
+        ? "Yes — works in browser FE frameworks and Node.js backend"
+        : "Limited FE — browser hints only via go-seek/browser; full host data requires Node.js backend",
+      browserShort: isErrorUtil ? "✓ Yes (FE)" : "◐ Limited (FE)",
       browserLevel: isErrorUtil ? "yes" : "partial",
-      osSupport: "Win · Linux · macOS · Web",
+      osSupport: "Win · Linux · macOS",
     };
   }
 
   return {
-    browserCompatible: "No (Node / Electron only)",
-    browserShort: "✕ No",
+    browserCompatible: "No — backend only (Node.js / Electron main or UtilityProcess); blocked by browser sandbox",
+    browserShort: "✕ Backend Only",
     browserLevel: "no",
     osSupport: "Win · Linux · macOS",
   };
