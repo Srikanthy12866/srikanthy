@@ -1,16 +1,22 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Helmet, HelmetProvider } from "react-helmet-async";
-import { Container, Row, Col, Alert, Button, Badge, Spinner, Modal } from "react-bootstrap";
+import { Alert, Button, Spinner, Modal } from "react-bootstrap";
 import {
   FiLock,
   FiSend,
   FiRefreshCw,
   FiMessageCircle,
   FiShield,
-  FiUser,
   FiPlus,
   FiTrash2,
   FiAlertTriangle,
+  FiSearch,
+  FiArrowLeft,
+  FiArrowDown,
+  FiSmile,
+  FiCheck,
+  FiClock,
+  FiX,
 } from "react-icons/fi";
 import { contactConfig, meta } from "../../content_option";
 import { authService, formatLastSeen } from "../../utils/authService";
@@ -26,7 +32,30 @@ import { TurnstileWidget } from "../../components/TurnstileWidget";
 import { PasswordField } from "../../components/PasswordField";
 import "./style.css";
 
-const fmtTime = (val) => {
+const QUICK_EMOJIS = [
+  "👋", "😊", "🙏", "👍", "❤️", "🎉",
+  "🔥", "✅", "⚡", "💡", "🚀", "🤝",
+  "😅", "🤔", "👀", "📌", "🛠️", "✨",
+  "📎", "📞", "💬", "⏰", "🎯", "🙌",
+];
+
+const getInitials = (name, email) => {
+  const src = (name || email || "?").trim();
+  const parts = src.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return src.slice(0, 2).toUpperCase();
+};
+
+const fmtClockTime = (val) => {
+  if (!val) return "";
+  try {
+    return new Date(val).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+};
+
+const fmtDateTimeFull = (val) => {
   if (!val) return "";
   try {
     return new Date(val).toLocaleString();
@@ -35,20 +64,54 @@ const fmtTime = (val) => {
   }
 };
 
+const dayKey = (val) => {
+  if (!val) return "";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+const fmtDateDivider = (val) => {
+  if (!val) return "";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return "";
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (dayKey(d) === dayKey(today)) return "Today";
+  if (dayKey(d) === dayKey(yesterday)) return "Yesterday";
+  return d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+};
+
+const fmtSidebarTime = (val) => {
+  if (!val) return "";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return "";
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (dayKey(d) === dayKey(today)) return fmtClockTime(d);
+  if (dayKey(d) === dayKey(yesterday)) return "Yesterday";
+  const diffDays = (today.getTime() - d.getTime()) / (1000 * 60 * 60 * 24);
+  if (diffDays < 7) return d.toLocaleDateString(undefined, { weekday: "short" });
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+};
+
+const DoubleCheck = ({ read }) => (
+  <span className={`wa-ticks ${read ? "is-read" : "is-delivered"}`} aria-label={read ? "Read" : "Sent"}>
+    <FiCheck size={13} className="wa-tick wa-tick-1" />
+    <FiCheck size={13} className="wa-tick wa-tick-2" />
+  </span>
+);
+
 export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = false }) => {
   const [session, setSession] = useState(() => authService.getSession());
   const isAuthenticated = session.isAuthenticated;
   const canUseAdminChat = session.hasAssetAccess("asset:chat:admin");
   const canUseClientChat = session.hasAssetAccess("asset:chat:client");
-  const [chatViewMode, setChatViewMode] = useState(() => (canUseAdminChat ? "admin" : "client"));
-  const isAdmin = canUseAdminChat && (!canUseClientChat || chatViewMode === "admin");
+  const isAdmin = canUseAdminChat;
 
-  useEffect(() => {
-    if (canUseAdminChat && !canUseClientChat) setChatViewMode("admin");
-    else if (!canUseAdminChat && canUseClientChat) setChatViewMode("client");
-  }, [canUseAdminChat, canUseClientChat]);
-
-  // Sign-in / Register / Password Reset form when unauthenticated
+  // Auth gate state (unauthenticated)
   const [authMode, setAuthMode] = useState("login"); // "login" | "register" | "reset"
   const [authForm, setAuthForm] = useState({ name: "", email: "", password: "", confirmPassword: "", website: "" });
   const [otpStep, setOtpStep] = useState(false);
@@ -75,6 +138,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [threadSearch, setThreadSearch] = useState("");
+  const [showNewChatForm, setShowNewChatForm] = useState(false);
   const [newChatEmail, setNewChatEmail] = useState(initialParticipantEmail);
   const [startingThread, setStartingThread] = useState(false);
   const [confirmDeleteThread, setConfirmDeleteThread] = useState(null);
@@ -83,7 +148,18 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
   const [adminPresence, setAdminPresence] = useState(null);
   const [usersPresence, setUsersPresence] = useState({});
   const [banner, setBanner] = useState({ show: false, variant: "info", message: "" });
+  const [mobileView, setMobileView] = useState("list"); // "list" | "chat"
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showMsgSearch, setShowMsgSearch] = useState(false);
+  const [msgSearch, setMsgSearch] = useState("");
+  const [showScrollBtn, setShowScrollBtn] = useState(false);
+
+  const feedRef = useRef(null);
   const endRef = useRef(null);
+  const composerRef = useRef(null);
+  const emojiWrapRef = useRef(null);
+  const prevMsgCountRef = useRef(0);
+  const isNearBottomRef = useRef(true);
 
   useEffect(() => {
     const unsub = authService.subscribe(setSession);
@@ -91,10 +167,55 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     return unsub;
   }, []);
 
-  const scrollToBottom = () => {
-    setTimeout(() => {
-      endRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, 60);
+  // Close emoji popover on outside click
+  useEffect(() => {
+    if (!showEmojiPicker) return undefined;
+    const onClick = (e) => {
+      if (emojiWrapRef.current && !emojiWrapRef.current.contains(e.target)) {
+        setShowEmojiPicker(false);
+      }
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [showEmojiPicker]);
+
+  const scrollToBottom = useCallback((instant = false) => {
+    requestAnimationFrame(() => {
+      if (endRef.current) {
+        endRef.current.scrollIntoView({ behavior: instant ? "auto" : "smooth" });
+      }
+    });
+  }, []);
+
+  const handleFeedScroll = () => {
+    const el = feedRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distance < 120;
+    isNearBottomRef.current = nearBottom;
+    setShowScrollBtn(!nearBottom && messages.length > 0);
+  };
+
+  // Auto-scroll when new messages arrive and user is near bottom
+  useEffect(() => {
+    if (messages.length > prevMsgCountRef.current && isNearBottomRef.current) {
+      scrollToBottom(prevMsgCountRef.current === 0);
+    }
+    prevMsgCountRef.current = messages.length;
+  }, [messages.length, scrollToBottom]);
+
+  // Auto-resize composer textarea
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [draft]);
+
+  const mergeServerMessages = (prev, incoming) => {
+    const pendingOptimistic = prev.filter((m) => m.__pending || m.__failed);
+    if (pendingOptimistic.length === 0) return incoming;
+    return [...incoming, ...pendingOptimistic];
   };
 
   const loadUserChat = useCallback(async (silent = false) => {
@@ -111,7 +232,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       if (res.ok) {
         const data = await safeParseJson(res);
         setActiveThread(data.thread || null);
-        setMessages(Array.isArray(data.messages) ? data.messages : []);
+        const list = Array.isArray(data.messages) ? data.messages : [];
+        setMessages((prev) => mergeServerMessages(prev, list));
         setPermanentlyRemoved(Boolean(data.permanentlyRemoved));
       } else if (!silent) {
         const errData = await safeParseJson(res);
@@ -124,6 +246,39 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     } catch {
       if (!silent) {
         setBanner({ show: true, variant: "danger", message: "Unable to load conversation. Please try again." });
+      }
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, []);
+
+  const loadAdminThreadMessages = useCallback(async (threadId, silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await authService.authorizedFetch(
+        `${contactConfig.chatBaseEndpoint}/admin/threads/${encodeURIComponent(String(threadId))}/messages`,
+        { method: "GET" }
+      );
+      if (res.status === 404) {
+        setThreads((prev) => prev.filter((t) => t.id !== threadId));
+        setActiveThread((prev) => (prev?.id === threadId ? null : prev));
+        setMessages([]);
+        return;
+      }
+      if (res.ok) {
+        const data = await safeParseJson(res);
+        setActiveThread(data.thread || null);
+        const list = Array.isArray(data.messages) ? data.messages : [];
+        setMessages((prev) => (silent ? mergeServerMessages(prev, list) : list));
+        setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, unreadByAdmin: 0 } : t)));
+        if (!silent) {
+          isNearBottomRef.current = true;
+          prevMsgCountRef.current = 0;
+        }
+      }
+    } catch {
+      if (!silent) {
+        setBanner({ show: true, variant: "danger", message: "Unable to load messages for this thread." });
       }
     } finally {
       if (!silent) setLoading(false);
@@ -143,10 +298,9 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         const safe = Array.isArray(list) ? list : Array.isArray(list?.value) ? list.value : [];
         setThreads(safe);
         if (activeThread && !safe.some((t) => t.id === activeThread.id)) {
-          // Conversation was deleted or user deregistered — vanish immediately from Admin view
           setActiveThread(null);
           setMessages([]);
-        } else if (!activeThread && safe.length > 0) {
+        } else if (!activeThread && safe.length > 0 && window.innerWidth >= 992) {
           const preferred = initialParticipantEmail
             ? safe.find((t) => (t.participantEmail || "").toLowerCase() === initialParticipantEmail.toLowerCase()) || safe[0]
             : safe[0];
@@ -162,36 +316,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [activeThread, initialParticipantEmail]);
-
-  const loadAdminThreadMessages = async (threadId, silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const res = await authService.authorizedFetch(
-        `${contactConfig.chatBaseEndpoint}/admin/threads/${encodeURIComponent(String(threadId))}/messages`,
-        { method: "GET" }
-      );
-      if (res.status === 404) {
-        // Thread was permanently deleted (e.g. user deregistered) — vanish immediately
-        setThreads((prev) => prev.filter((t) => t.id !== threadId));
-        setActiveThread((prev) => (prev?.id === threadId ? null : prev));
-        setMessages([]);
-        return;
-      }
-      if (res.ok) {
-        const data = await safeParseJson(res);
-        setActiveThread(data.thread || null);
-        setMessages(Array.isArray(data.messages) ? data.messages : []);
-        setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, unreadByAdmin: 0 } : t)));
-      }
-    } catch {
-      if (!silent) {
-        setBanner({ show: true, variant: "danger", message: "Unable to load messages for this thread." });
-      }
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  };
+  }, [activeThread, initialParticipantEmail, loadAdminThreadMessages]);
 
   const loadPresence = useCallback(async () => {
     if (!authService.getSession().isAuthenticated) return;
@@ -204,6 +329,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     }
   }, [isAdmin]);
 
+  // Fast WhatsApp-feel polling (3.5s while visible, pauses when tab is hidden)
   useEffect(() => {
     if (!isAuthenticated) {
       setThreads([]);
@@ -214,27 +340,32 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       return undefined;
     }
 
-    if (isAdmin) {
-      loadAdminThreads();
-    } else {
-      loadUserChat();
-    }
+    if (isAdmin) loadAdminThreads();
+    else loadUserChat();
     loadPresence();
 
-    const timer = setInterval(() => {
+    const tick = () => {
+      if (document.visibilityState === "hidden") return;
       if (isAdmin) {
         loadAdminThreads(true);
-        if (activeThread?.id) {
-          loadAdminThreadMessages(activeThread.id, true);
-        }
+        if (activeThread?.id) loadAdminThreadMessages(activeThread.id, true);
       } else {
         loadUserChat(true);
       }
       loadPresence();
-    }, 8000);
+    };
 
-    return () => clearInterval(timer);
-  }, [isAuthenticated, isAdmin, activeThread?.id, loadAdminThreads, loadUserChat, loadPresence]);
+    const timer = setInterval(tick, 3500);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isAuthenticated, isAdmin, activeThread?.id, loadAdminThreads, loadAdminThreadMessages, loadUserChat, loadPresence]);
 
   useEffect(() => {
     if (isAdmin && initialParticipantEmail) {
@@ -244,9 +375,21 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       );
       if (match) {
         loadAdminThreadMessages(match.id);
+        setMobileView("chat");
       }
     }
-  }, [initialParticipantEmail, isAdmin, threads.length]);
+  }, [initialParticipantEmail, isAdmin, threads.length, loadAdminThreadMessages]);
+
+  const handleSelectThread = (thread) => {
+    if (!thread?.id) return;
+    setActiveThread(thread);
+    setShowMsgSearch(false);
+    setMsgSearch("");
+    setShowEmojiPicker(false);
+    setMobileView("chat");
+    loadAdminThreadMessages(thread.id);
+    setTimeout(() => composerRef.current?.focus(), 120);
+  };
 
   const handleStartAdminThread = async (e) => {
     e.preventDefault();
@@ -270,17 +413,14 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       setActiveThread(data.thread || null);
       setMessages(Array.isArray(data.messages) ? data.messages : []);
       setNewChatEmail("");
+      setShowNewChatForm(false);
+      setMobileView("chat");
       await loadAdminThreads(true);
     } catch (err) {
       setBanner({ show: true, variant: "danger", message: err.message || "Could not start thread." });
     } finally {
       setStartingThread(false);
     }
-  };
-
-  const requestDeleteAdminThread = (thread) => {
-    if (!thread?.id) return;
-    setConfirmDeleteThread(thread);
   };
 
   const confirmAndDeleteAdminThread = async () => {
@@ -301,15 +441,9 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       if (activeThread?.id === thread.id) {
         setActiveThread(null);
         setMessages([]);
+        setMobileView("list");
       }
       setConfirmDeleteThread(null);
-      setBanner({
-        show: true,
-        variant: "info",
-        message:
-          data.message ||
-          "Conversation removed from Admin view. The user can view it for 7 days before permanent removal.",
-      });
     } catch (err) {
       setBanner({ show: true, variant: "danger", message: err.message || "Error deleting conversation." });
     } finally {
@@ -317,8 +451,8 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     }
   };
 
-  const handleSendMessage = async (e) => {
-    e.preventDefault();
+  // Optimistic WhatsApp-instant message sending
+  const sendText = async (rawText, retryTempId = null) => {
     if (!isAdmin && activeThread?.deactivated) {
       setBanner({
         show: true,
@@ -327,19 +461,40 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
       });
       return;
     }
-    if (isAdmin && !activeThread?.id) {
-      setBanner({ show: true, variant: "warning", message: "Select or start a user conversation first." });
-      return;
-    }
+    if (isAdmin && !activeThread?.id) return;
 
-    const draftCheck = validateChatDraft(draft);
+    const draftCheck = validateChatDraft(rawText);
     if (!draftCheck.valid) {
       setBanner({ show: true, variant: "warning", message: draftCheck.error });
       return;
     }
 
+    const tempId = retryTempId || `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimisticMsg = {
+      id: tempId,
+      content: draftCheck.value,
+      senderRole: isAdmin ? "ADMIN" : "USER",
+      senderName: session.user?.name || (isAdmin ? "Admin" : "You"),
+      senderEmail: session.user?.email || "",
+      createdAt: new Date().toISOString(),
+      __pending: true,
+      __failed: false,
+    };
+
+    if (!retryTempId) {
+      setDraft("");
+      setShowEmojiPicker(false);
+      setMessages((prev) => [...prev, optimisticMsg]);
+    } else {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === tempId ? { ...m, __pending: true, __failed: false } : m))
+      );
+    }
+    isNearBottomRef.current = true;
+    scrollToBottom();
     setSending(true);
     setBanner({ show: false, variant: "info", message: "" });
+
     try {
       const url = isAdmin
         ? `${contactConfig.chatBaseEndpoint}/admin/threads/${encodeURIComponent(String(activeThread.id))}/messages`
@@ -354,25 +509,83 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
         throw new Error(extractApiErrorMessage(data, "Failed to send message.", res.status));
       }
       if (data.message) {
-        setMessages((prev) => [...prev, data.message]);
+        setMessages((prev) => prev.map((m) => (m.id === tempId ? data.message : m)));
       }
       if (data.thread) {
         setActiveThread(data.thread);
+        if (isAdmin) {
+          setThreads((prev) => {
+            const updated = prev.map((t) => (t.id === data.thread.id ? data.thread : t));
+            return updated.sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
+          });
+        }
       }
-      setDraft("");
-      setBanner({
-        show: true,
-        variant: "success",
-        message: "Message sent.",
-      });
-      scrollToBottom();
+      composerRef.current?.focus();
     } catch (err) {
-      setBanner({ show: true, variant: "danger", message: err.message || "Failed to send message." });
+      setMessages((prev) =>
+        prev.map((m) => (m.id === tempId ? { ...m, __pending: false, __failed: true, __error: err.message } : m))
+      );
     } finally {
       setSending(false);
     }
   };
 
+  const handleSendMessage = (e) => {
+    e?.preventDefault();
+    if (!draft.trim()) return;
+    void sendText(draft);
+  };
+
+  const handleComposerKeyDown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (draft.trim()) void sendText(draft);
+    }
+  };
+
+  const insertEmoji = (emoji) => {
+    setDraft((prev) => prev + emoji);
+    composerRef.current?.focus();
+  };
+
+  // Filtered sidebar threads (Admin)
+  const filteredThreads = useMemo(() => {
+    const q = threadSearch.trim().toLowerCase();
+    if (!q) return threads;
+    return threads.filter(
+      (t) =>
+        (t.participantName || "").toLowerCase().includes(q) ||
+        (t.participantEmail || "").toLowerCase().includes(q)
+    );
+  }, [threads, threadSearch]);
+
+  // Filtered messages for in-chat search
+  const visibleMessages = useMemo(() => {
+    const q = msgSearch.trim().toLowerCase();
+    if (!q) return messages;
+    return messages.filter((m) => (m.content || "").toLowerCase().includes(q));
+  }, [messages, msgSearch]);
+
+  // Compute honest read receipts for outgoing messages using unreadByUser / unreadByAdmin
+  const readCutoffIndex = useMemo(() => {
+    const unreadCount = isAdmin
+      ? Number(activeThread?.unreadByUser || 0)
+      : Number(activeThread?.unreadByAdmin || 0);
+    if (unreadCount <= 0) return messages.length;
+    let remaining = unreadCount;
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const m = messages[i];
+      if (m.__pending || m.__failed) continue;
+      const isMine = isAdmin ? m.senderRole === "ADMIN" : m.senderRole !== "ADMIN";
+      if (isMine) {
+        remaining -= 1;
+        if (remaining <= 0) return i;
+      }
+    }
+    return 0;
+  }, [messages, activeThread?.unreadByAdmin, activeThread?.unreadByUser, isAdmin]);
+
+  // Auth submit handler (preserved verbatim)
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setAuthError("");
@@ -510,12 +723,12 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
 
   if (!isAuthenticated) {
     return (
-      <div className="chat-auth-gate p-4 p-md-5 rounded-4 mx-auto" style={{ maxWidth: "520px" }}>
+      <div className="chat-auth-gate p-4 p-md-5 mx-auto" style={{ maxWidth: "520px" }}>
         <div className="chat-enc-pill mb-3">
-          <FiMessageCircle size={13} /> DIRECT CHAT
+          <FiMessageCircle size={13} /> CHAT
         </div>
         <h3 className="fw-bold mb-2">
-          {authMode === "reset" ? "Reset Account Password" : "Direct Chat with Srikanth"}
+          {authMode === "reset" ? "Reset Account Password" : "Chat with Srikanth"}
         </h3>
         <p className="text-muted small mb-4">
           {authMode === "reset"
@@ -732,248 +945,409 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
     );
   }
 
+  // Active peer info
+  const peerName = isAdmin
+    ? activeThread?.participantName || activeThread?.participantEmail || ""
+    : "Srikanth Yepalagunta";
+  const peerEmail = isAdmin ? activeThread?.participantEmail || "" : "Admin";
+  const activePresence = isAdmin
+    ? activeThread
+      ? usersPresence[(activeThread.participantEmail || "").toLowerCase()]
+      : null
+    : adminPresence;
+  const peerOnline = Boolean(activePresence?.online);
+  const peerStatusText = formatLastSeen(activePresence?.lastActiveAt, peerOnline);
+  const composerDisabled = (isAdmin && !activeThread) || (!isAdmin && Boolean(activeThread?.deactivated));
+
   return (
-    <div className={`chat-workspace ${embedded ? "is-embedded" : ""}`}>
-      {banner.show && (
-        <Alert
-          variant={banner.variant}
-          dismissible
-          onClose={() => setBanner({ ...banner, show: false })}
-          className="mb-3 py-2 small"
-        >
-          {banner.message}
-        </Alert>
+    <div className={`wa-shell ${embedded ? "is-embedded" : ""} ${isAdmin ? "has-sidebar" : "single-pane"} mobile-${mobileView}`}>
+      {/* LEFT PANE: WhatsApp Conversation List (Admin) */}
+      {isAdmin && (
+        <aside className="wa-sidebar">
+          <div className="wa-sidebar-header">
+            <div className="wa-sidebar-title">
+              <strong>Chats</strong>
+              <span className="wa-count-pill">{threads.length}</span>
+            </div>
+            <div className="wa-icon-actions">
+              <button
+                type="button"
+                className="wa-icon-btn"
+                title="New chat by email"
+                aria-label="New chat by email"
+                onClick={() => setShowNewChatForm((v) => !v)}
+              >
+                {showNewChatForm ? <FiX size={17} /> : <FiPlus size={17} />}
+              </button>
+              <button
+                type="button"
+                className="wa-icon-btn"
+                title="Refresh chats"
+                aria-label="Refresh chats"
+                onClick={() => loadAdminThreads()}
+                disabled={loading}
+              >
+                <FiRefreshCw className={loading ? "spin-icon" : ""} size={15} />
+              </button>
+            </div>
+          </div>
+
+          {showNewChatForm && (
+            <form onSubmit={handleStartAdminThread} className="wa-new-chat-bar">
+              <input
+                type="email"
+                className="wa-search-input"
+                placeholder="User email to start chat…"
+                value={newChatEmail}
+                onChange={(e) => setNewChatEmail(e.target.value)}
+                maxLength={254}
+                disabled={startingThread}
+                autoFocus
+                required
+              />
+              <button
+                type="submit"
+                className="wa-mini-submit"
+                disabled={startingThread || !newChatEmail.trim()}
+                title="Open chat"
+              >
+                {startingThread ? <Spinner animation="border" size="sm" /> : <FiPlus size={15} />}
+              </button>
+            </form>
+          )}
+
+          <div className="wa-search-wrap">
+            <FiSearch size={14} className="wa-search-icon" />
+            <input
+              type="search"
+              className="wa-search-input"
+              placeholder="Search or filter chats"
+              value={threadSearch}
+              onChange={(e) => setThreadSearch(e.target.value)}
+              aria-label="Search conversations"
+            />
+          </div>
+
+          <div className="wa-thread-list">
+            {filteredThreads.length === 0 ? (
+              <div className="wa-empty-list">
+                {threadSearch ? "No matching chats." : "No conversations yet."}
+              </div>
+            ) : (
+              filteredThreads.map((t) => {
+                const p = usersPresence[(t.participantEmail || "").toLowerCase()];
+                const isOnline = Boolean(p?.online);
+                const isActive = activeThread?.id === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`wa-thread-row ${isActive ? "is-active" : ""}`}
+                    onClick={() => handleSelectThread(t)}
+                  >
+                    <div className="wa-avatar">
+                      <span>{getInitials(t.participantName, t.participantEmail)}</span>
+                      <span className={`wa-avatar-dot ${isOnline ? "is-online" : "is-offline"}`} />
+                    </div>
+                    <div className="wa-thread-body">
+                      <div className="wa-thread-top">
+                        <span className="wa-thread-name">{t.participantName || t.participantEmail}</span>
+                        <span className={`wa-thread-time ${t.unreadByAdmin > 0 ? "is-unread" : ""}`}>
+                          {fmtSidebarTime(t.lastMessageAt)}
+                        </span>
+                      </div>
+                      <div className="wa-thread-bottom">
+                        <span className="wa-thread-sub">
+                          {isOnline ? "online" : t.participantEmail}
+                        </span>
+                        {t.unreadByAdmin > 0 && (
+                          <span className="wa-unread-badge">{t.unreadByAdmin}</span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
       )}
 
-      <Row className="g-3">
-        {isAdmin && (
-          <Col lg={4}>
-            <div className="chat-sidebar-panel">
-              <div className="d-flex justify-content-between align-items-center mb-2">
-                <strong className="small">Conversations ({threads.length})</strong>
-                <Button
-                  size="sm"
-                  variant="outline-secondary"
-                  onClick={() => loadAdminThreads()}
-                  disabled={loading}
-                  aria-label="Refresh conversations"
-                >
-                  <FiRefreshCw className={loading ? "spin-icon" : ""} size={13} />
-                </Button>
-              </div>
-
-              <form onSubmit={handleStartAdminThread} className="d-flex gap-1 mb-3">
-                <input
-                  type="email"
-                  className="form-control form-control-sm"
-                  placeholder="Start chat by user email…"
-                  value={newChatEmail}
-                  onChange={(e) => setNewChatEmail(e.target.value)}
-                  maxLength={254}
-                  disabled={startingThread}
-                  required
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="primary"
-                  title="Open or create chat"
-                  disabled={startingThread || !newChatEmail.trim()}
-                >
-                  {startingThread ? <Spinner animation="border" size="sm" /> : <FiPlus />}
-                </Button>
-              </form>
-
-              <div className="chat-threads-list">
-                {threads.length === 0 ? (
-                  <div className="small text-muted py-3 text-center">No chat threads yet.</div>
-                ) : (
-                  threads.map((t) => {
-                    const p = usersPresence[(t.participantEmail || "").toLowerCase()];
-                    const isOnline = Boolean(p?.online);
-                    const statusLabel = formatLastSeen(p?.lastActiveAt, isOnline);
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        className={`chat-thread-item ${activeThread?.id === t.id ? "active" : ""}`}
-                        onClick={() => loadAdminThreadMessages(t.id)}
-                      >
-                        <div className="d-flex justify-content-between align-items-center w-100">
-                          <strong className="text-truncate d-inline-flex align-items-center gap-2">
-                            <span
-                              className={`presence-dot ${isOnline ? "is-online" : "is-offline"}`}
-                              title={statusLabel}
-                            />
-                            <span className="text-truncate">{t.participantName || t.participantEmail}</span>
-                          </strong>
-                          {t.unreadByAdmin > 0 && <Badge bg="danger" pill>{t.unreadByAdmin}</Badge>}
-                        </div>
-                        <div className={`chat-presence-sub ${isOnline ? "is-online" : ""}`}>
-                          {statusLabel}
-                        </div>
-                        <div className="small opacity-75 text-truncate">{t.participantEmail}</div>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
+      {/* RIGHT PANE: WhatsApp Active Conversation */}
+      <section className="wa-main">
+        {isAdmin && !activeThread ? (
+          <div className="wa-placeholder">
+            <div className="wa-placeholder-icon">
+              <FiMessageCircle size={34} />
             </div>
-          </Col>
-        )}
-
-        <Col lg={isAdmin ? 8 : 12}>
-          <div className="chat-main-panel">
-            {/* Encryption & WhatsApp-Style Presence Header */}
-            <div className="chat-panel-header">
-              <div>
-                <div className="d-flex align-items-center gap-2 flex-wrap">
-                  <FiMessageCircle />
-                  <strong>
-                    {isAdmin
-                      ? activeThread
-                        ? `${activeThread.participantName} (${activeThread.participantEmail})`
-                        : "Select a conversation"
-                      : "Direct Chat with Srikanth (Admin)"}
-                  </strong>
+            <h4>Select a conversation</h4>
+            <p className="text-muted small mb-0">
+              Choose a user from the left list or click <strong>+</strong> to start a new chat by email.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Conversation Header */}
+            <header className="wa-header">
+              <div className="wa-header-left">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="wa-icon-btn wa-back-btn"
+                    onClick={() => setMobileView("list")}
+                    aria-label="Back to chats"
+                  >
+                    <FiArrowLeft size={18} />
+                  </button>
+                )}
+                <div className="wa-avatar wa-avatar--sm">
+                  <span>{getInitials(peerName, peerEmail)}</span>
+                  <span className={`wa-avatar-dot ${peerOnline ? "is-online" : "is-offline"}`} />
                 </div>
-                {(() => {
-                  const activePresence = isAdmin
-                    ? activeThread
-                      ? usersPresence[(activeThread.participantEmail || "").toLowerCase()]
-                      : null
-                    : adminPresence;
-                  if (isAdmin && !activeThread) return null;
-                  const online = Boolean(activePresence?.online);
-                  const text = formatLastSeen(activePresence?.lastActiveAt, online);
-                  return (
-                    <div className={`chat-header-presence mt-1 ${online ? "is-online" : ""}`}>
-                      <span className={`presence-dot ${online ? "is-online" : "is-offline"}`} />
-                      <span>{text}</span>
-                    </div>
-                  );
-                })()}
+                <div className="wa-peer-meta">
+                  <div className="wa-peer-name">{peerName}</div>
+                  <div className={`wa-peer-status ${peerOnline ? "is-online" : ""}`}>
+                    {peerStatusText || (isAdmin ? peerEmail : "Direct chat")}
+                  </div>
+                </div>
               </div>
 
-              <div className="d-flex gap-2">
-                {isAdmin && activeThread && (
-                  <Button
-                    size="sm"
-                    variant="outline-danger"
-                    onClick={() => requestDeleteAdminThread(activeThread)}
-                    disabled={deletingThread}
-                    title="Delete conversation (hides from Admin; permanently removed after 7 days)"
-                  >
-                    {deletingThread ? (
-                      <Spinner animation="border" size="sm" className="me-1" />
-                    ) : (
-                      <FiTrash2 size={14} className="me-1" />
-                    )}
-                    <span className="d-none d-sm-inline">
-                      {deletingThread ? "Deleting…" : "Delete"}
-                    </span>
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline-primary"
+              <div className="wa-icon-actions">
+                <button
+                  type="button"
+                  className={`wa-icon-btn ${showMsgSearch ? "is-active" : ""}`}
+                  onClick={() => {
+                    setShowMsgSearch((v) => !v);
+                    setMsgSearch("");
+                  }}
+                  title="Search messages"
+                  aria-label="Search messages"
+                >
+                  <FiSearch size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="wa-icon-btn"
                   onClick={() => (isAdmin && activeThread ? loadAdminThreadMessages(activeThread.id) : loadUserChat())}
                   disabled={loading}
+                  title="Refresh"
+                  aria-label="Refresh messages"
                 >
-                  <FiRefreshCw className={loading ? "spin-icon" : ""} size={14} />
-                </Button>
+                  <FiRefreshCw className={loading ? "spin-icon" : ""} size={15} />
+                </button>
+                {isAdmin && activeThread && (
+                  <button
+                    type="button"
+                    className="wa-icon-btn is-danger"
+                    onClick={() => setConfirmDeleteThread(activeThread)}
+                    disabled={deletingThread}
+                    title="Delete conversation"
+                    aria-label="Delete conversation"
+                  >
+                    <FiTrash2 size={15} />
+                  </button>
+                )}
               </div>
-            </div>
+            </header>
 
-            {/* 7-Day Deactivation Warning Banner (User View) */}
+            {/* In-chat message search */}
+            {showMsgSearch && (
+              <div className="wa-msg-search-bar">
+                <FiSearch size={14} className="wa-search-icon" />
+                <input
+                  type="search"
+                  className="wa-search-input"
+                  placeholder="Search messages in this chat…"
+                  value={msgSearch}
+                  onChange={(e) => setMsgSearch(e.target.value)}
+                  autoFocus
+                />
+                {msgSearch && (
+                  <span className="wa-search-count">{visibleMessages.length}</span>
+                )}
+                <button
+                  type="button"
+                  className="wa-icon-btn"
+                  onClick={() => {
+                    setShowMsgSearch(false);
+                    setMsgSearch("");
+                  }}
+                  aria-label="Close search"
+                >
+                  <FiX size={15} />
+                </button>
+              </div>
+            )}
+
+            {/* Inline error banner (only shown on real warnings/errors) */}
+            {banner.show && (
+              <Alert
+                variant={banner.variant}
+                dismissible
+                onClose={() => setBanner({ ...banner, show: false })}
+                className="wa-inline-alert small py-2 mb-0"
+              >
+                {banner.message}
+              </Alert>
+            )}
+
+            {/* 7-Day Deactivation Warning (User View) */}
             {!isAdmin && activeThread?.deactivated && (
-              <Alert variant="warning" className="m-3 mb-0 py-2 small d-flex align-items-start gap-2">
-                <FiAlertTriangle size={18} className="flex-shrink-0 mt-1" />
+              <Alert variant="warning" className="wa-inline-alert small py-2 mb-0 d-flex align-items-start gap-2">
+                <FiAlertTriangle size={16} className="flex-shrink-0 mt-1" />
                 <div>
                   <strong>Conversation Deactivated:</strong>{" "}
                   {activeThread.deactivationWarning ||
                     "This deactivated conversation will be disabled in a week and will be permanently removed."}
                   {activeThread.permanentDeleteAt && (
-                    <div className="mt-1 opacity-75">
-                      Scheduled permanent removal: <strong>{fmtTime(activeThread.permanentDeleteAt)}</strong>
-                      {typeof activeThread.daysRemaining === "number"
-                        ? ` (${activeThread.daysRemaining} ${activeThread.daysRemaining === 1 ? "day" : "days"} remaining)`
-                        : ""}
-                    </div>
+                    <span className="ms-1 opacity-75">
+                      ({fmtDateTimeFull(activeThread.permanentDeleteAt)})
+                    </span>
                   )}
                 </div>
               </Alert>
             )}
 
-            {/* Message Feed */}
-            <div className="chat-messages-feed">
+            {/* Message Feed (WhatsApp Wallpaper + Grouped Bubbles + Date Dividers) */}
+            <div className="wa-feed" ref={feedRef} onScroll={handleFeedScroll}>
               {loading && messages.length === 0 ? (
-                <div className="chat-empty-state">
-                  <Spinner animation="border" variant="primary" className="mb-2" />
-                  <p className="mb-0">Loading conversation…</p>
+                <div className="wa-feed-empty">
+                  <Spinner animation="border" size="sm" className="me-2" />
+                  Loading messages…
                 </div>
-              ) : messages.length === 0 ? (
-                <div className="chat-empty-state">
-                  <FiShield size={28} className="mb-2 text-primary" />
-                  <p className="mb-0">
-                    {permanentlyRemoved
-                      ? "Your previous deactivated conversation has passed its 7-day retention window and has been permanently removed."
-                      : "No messages yet. Start the conversation below."}
-                  </p>
+              ) : visibleMessages.length === 0 ? (
+                <div className="wa-feed-empty">
+                  <FiShield size={24} className="mb-2" />
+                  <div>
+                    {msgSearch
+                      ? `No messages match "${msgSearch}".`
+                      : permanentlyRemoved
+                      ? "Your previous deactivated conversation has been permanently removed."
+                      : "No messages yet. Say hello below!"}
+                  </div>
                 </div>
               ) : (
-                messages.map((msg) => {
+                visibleMessages.map((msg, idx) => {
                   const isMine = isAdmin ? msg.senderRole === "ADMIN" : msg.senderRole !== "ADMIN";
+                  const prev = visibleMessages[idx - 1];
+                  const showDate = !prev || dayKey(prev.createdAt) !== dayKey(msg.createdAt);
+                  const isGroupStart = showDate || !prev || prev.senderRole !== msg.senderRole;
+                  const originalIndex = messages.indexOf(msg);
+                  const isRead = isMine && !msg.__pending && !msg.__failed && originalIndex >= 0 && originalIndex < readCutoffIndex;
+
                   return (
-                    <div key={msg.id} className={`chat-bubble-row ${isMine ? "mine" : "theirs"}`}>
-                      <div className={`chat-bubble ${isMine ? "mine" : "theirs"}`}>
-                        <div className="chat-bubble-meta">
-                          <span>
-                            {msg.senderRole === "ADMIN" ? <FiShield size={11} /> : <FiUser size={11} />}{" "}
-                            {msg.senderName || msg.senderEmail}
-                          </span>
-                          <span>{fmtTime(msg.createdAt)}</span>
+                    <React.Fragment key={msg.id}>
+                      {showDate && (
+                        <div className="wa-date-divider">
+                          <span>{fmtDateDivider(msg.createdAt)}</span>
                         </div>
-                        <div className="chat-bubble-text">{msg.content}</div>
+                      )}
+                      <div className={`wa-msg-row ${isMine ? "is-mine" : "is-theirs"} ${isGroupStart ? "is-group-start" : ""}`}>
+                        <div className={`wa-bubble ${isMine ? "is-mine" : "is-theirs"} ${isGroupStart ? "has-tail" : ""} ${msg.__failed ? "is-failed" : ""}`}>
+                          <span className="wa-bubble-text">{msg.content}</span>
+                          <span className="wa-bubble-meta">
+                            <span className="wa-bubble-time">{fmtClockTime(msg.createdAt)}</span>
+                            {isMine && (
+                              msg.__pending ? (
+                                <FiClock size={12} className="wa-clock" aria-label="Sending" />
+                              ) : msg.__failed ? (
+                                <button
+                                  type="button"
+                                  className="wa-retry-btn"
+                                  title={msg.__error || "Failed to send — click to retry"}
+                                  onClick={() => void sendText(msg.content, msg.id)}
+                                >
+                                  Retry
+                                </button>
+                              ) : (
+                                <DoubleCheck read={isRead} />
+                              )
+                            )}
+                          </span>
+                        </div>
                       </div>
-                    </div>
+                    </React.Fragment>
                   );
                 })
               )}
               <div ref={endRef} />
             </div>
 
-            {/* Composer */}
-            <form onSubmit={handleSendMessage} className="chat-composer">
-              <input
-                type="text"
-                className="form-control"
+            {/* Floating Scroll-to-Latest Button */}
+            {showScrollBtn && (
+              <button
+                type="button"
+                className="wa-scroll-bottom-btn"
+                onClick={() => {
+                  isNearBottomRef.current = true;
+                  scrollToBottom();
+                }}
+                aria-label="Scroll to latest message"
+              >
+                <FiArrowDown size={17} />
+              </button>
+            )}
+
+            {/* Composer Bar */}
+            <form onSubmit={handleSendMessage} className="wa-composer">
+              <div className="wa-emoji-wrap" ref={emojiWrapRef}>
+                <button
+                  type="button"
+                  className="wa-icon-btn"
+                  onClick={() => setShowEmojiPicker((v) => !v)}
+                  disabled={composerDisabled}
+                  title="Emoji"
+                  aria-label="Insert emoji"
+                >
+                  <FiSmile size={20} />
+                </button>
+                {showEmojiPicker && (
+                  <div className="wa-emoji-popover" role="dialog" aria-label="Emoji picker">
+                    {QUICK_EMOJIS.map((em) => (
+                      <button
+                        key={em}
+                        type="button"
+                        className="wa-emoji-btn"
+                        onClick={() => insertEmoji(em)}
+                      >
+                        {em}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <textarea
+                ref={composerRef}
+                rows={1}
+                className="wa-composer-input"
                 placeholder={
                   !isAdmin && activeThread?.deactivated
-                    ? "This deactivated conversation is read-only and will be permanently removed in a week."
-                    : isAdmin && !activeThread
-                    ? "Select or start a user thread first…"
-                    : "Write a message…"
+                    ? "This conversation is read-only."
+                    : "Type a message"
                 }
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                disabled={sending || (isAdmin && !activeThread) || (!isAdmin && activeThread?.deactivated)}
+                onKeyDown={handleComposerKeyDown}
+                disabled={composerDisabled}
                 maxLength={4000}
               />
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={sending || !draft.trim() || (isAdmin && !activeThread) || (!isAdmin && activeThread?.deactivated)}
-              >
-                {sending ? <Spinner animation="border" size="sm" className="me-1" /> : <FiSend className="me-1" />}
-                {sending ? "Sending…" : "Send"}
-              </Button>
-            </form>
-          </div>
-        </Col>
-      </Row>
 
-      {/* Themed Delete Conversation Confirmation Modal (Replaces blocking window.confirm) */}
+              <button
+                type="submit"
+                className="wa-send-btn"
+                disabled={composerDisabled || !draft.trim() || sending}
+                title="Send (Enter)"
+                aria-label="Send message"
+              >
+                {sending ? <Spinner animation="border" size="sm" /> : <FiSend size={17} />}
+              </button>
+            </form>
+          </>
+        )}
+      </section>
+
+      {/* Delete Conversation Modal */}
       <Modal
         show={Boolean(confirmDeleteThread)}
         onHide={() => !deletingThread && setConfirmDeleteThread(null)}
@@ -1017,7 +1391,7 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
             disabled={deletingThread}
           >
             {deletingThread && <Spinner animation="border" size="sm" className="me-2" />}
-            {deletingThread ? "Deleting Conversation…" : "Delete Conversation"}
+            {deletingThread ? "Deleting…" : "Delete Conversation"}
           </Button>
         </Modal.Footer>
       </Modal>
@@ -1037,23 +1411,12 @@ export const ChatPage = () => {
 
   return (
     <HelmetProvider>
-      <Container className={`chat-page-container pb-4 ${isAuthenticated ? "is-authed" : "is-guest"}`} style={{ maxWidth: "1180px" }}>
+      <div className={`wa-page ${isAuthenticated ? "is-authed" : "is-guest"}`}>
         <Helmet>
           <title>{`Chat | ${meta.title}`}</title>
         </Helmet>
-        {isAuthenticated && (
-          <div className="chat-page-topbar">
-            <div className="chat-enc-pill mb-1">
-              <FiMessageCircle size={12} /> CHAT
-            </div>
-            <h1 className="h3 fw-bold mb-0">Chat</h1>
-            <p className="text-muted small mb-0">
-              Communicate directly with Srikanth.
-            </p>
-          </div>
-        )}
         <EncryptedChatPanel />
-      </Container>
+      </div>
     </HelmetProvider>
   );
 };

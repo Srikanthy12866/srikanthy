@@ -178,25 +178,28 @@
     color: var(--text-color);
 }
 
-/* Mobile Responsiveness — positioned cleanly below fixed header so pills never collide */
+/* Mobile Responsiveness — clean centered origami bar below fixed header */
 @media (max-width: 991px) {
     .right-action-dock {
         top: 64px;
-        right: 12px;
-        transform: none;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
         z-index: 880;
     }
 
     .right-glass-rail {
         flex-direction: row;
         padding: 4px 8px;
-        border-radius: 30px;
-        gap: 4px;
+        border-radius: var(--radius-sm, 2px);
+        box-shadow: var(--paper-shadow);
+        gap: 6px;
     }
 
     .action-btn {
-        width: 34px;
-        height: 34px;
+        width: 36px;
+        height: 36px;
+        border-radius: var(--radius-xs, 2px);
     }
 
     .action-tooltip {

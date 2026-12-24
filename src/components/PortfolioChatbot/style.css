@@ -371,10 +371,17 @@
   transform: scale(1.05);
 }
 
+@media (max-width: 991px) {
+  .sri-chatbot-root {
+    right: 12px;
+    bottom: 114px;
+  }
+}
+
 @media (max-width: 600px) {
   .sri-chatbot-root {
-    right: 14px;
-    bottom: 14px;
+    right: 12px;
+    bottom: 114px;
   }
 
   .sri-chatbot-fab-label {
@@ -382,12 +389,15 @@
   }
 
   .sri-chatbot-fab {
-    width: 48px;
+    width: 44px;
+    height: 44px;
     padding: 0;
+    border-radius: var(--radius-xs, 2px) !important;
+    box-shadow: var(--paper-shadow);
   }
 
   .sri-chatbot-panel {
     width: calc(100vw - 24px);
-    height: min(500px, calc(100dvh - 86px));
+    height: min(460px, calc(100dvh - 190px));
   }
 }

@@ -62,6 +62,25 @@ export function UserSideNav({ session, unreadChat = 0 }) {
   const userRoleLabel = isAdmin ? "Admin" : "User";
   const initials = getInitials(userName, session?.user?.email);
 
+  // Auto-collapse sidebar on /chat for maximum space (both Admin & Client),
+  // and restore saved preference when leaving /chat.
+  useEffect(() => {
+    const isChatRoute = location.pathname === "/chat" || location.pathname === "/admin/chat";
+    if (isChatRoute) {
+      setCollapsed(true);
+      setMobileOpen(false);
+    } else {
+      try {
+        const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+        if (saved === "true") setCollapsed(true);
+        else if (saved === "false") setCollapsed(false);
+        else setCollapsed(typeof window !== "undefined" ? window.innerWidth < 1100 : false);
+      } catch {
+        setCollapsed(false);
+      }
+    }
+  }, [location.pathname]);
+
   // Sync body layout classes so main content shifts cleanly beside the vertical rail
   useEffect(() => {
     if (typeof document === "undefined") return undefined;

@@ -64,7 +64,7 @@ export const Home = () => {
         ======================================================== */}
         <section id="hero" className="hero-section">
           <Container>
-            <Row className="align-items-center min-vh-100 py-5">
+            <Row className="align-items-center hero-row py-4 py-lg-5">
               <Col lg="6" className="order-2 order-lg-1 hero-content-col">
                 <div className="specialty-badge mb-3">
                   <FiCpu className="spin-slow text-primary me-2" />

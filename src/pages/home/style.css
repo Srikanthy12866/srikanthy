@@ -11,11 +11,48 @@
     transition: all 0.3s ease;
 }
 
+.hero-row {
+    min-height: calc(100vh - 60px);
+}
+
 @media (max-width: 991px) {
     .portfolio-master-canvas {
         padding-left: 16px;
         padding-right: 16px;
-        padding-bottom: 90px;
+        padding-bottom: 150px;
+    }
+
+    .hero-section {
+        min-height: auto;
+        align-items: flex-start;
+        padding-top: 64px;
+        padding-bottom: 24px;
+    }
+
+    .hero-row {
+        min-height: auto;
+        gap: 1.25rem;
+    }
+
+    .hero-photo-frame {
+        max-width: 280px;
+    }
+
+    .hero-avatar {
+        height: 280px;
+    }
+
+    .hero-content-col {
+        text-align: center;
+    }
+
+    .hero-description {
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    .hero-cta-group {
+        justify-content: center;
     }
 }
 
@@ -134,9 +171,9 @@
     height: 480px;
     background-size: cover;
     background-position: center top;
-    border-radius: 24px;
+    border-radius: var(--radius-md, 4px);
     border: 2px solid var(--card-border);
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--paper-shadow);
     position: relative;
     overflow: hidden;
     transition: all 0.4s ease;
