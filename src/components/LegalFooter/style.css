@@ -1,9 +1,25 @@
 .site-legal-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 1030;
   width: 100%;
   border-top: 1px solid var(--card-border);
   background: var(--primary-color);
-  padding: 14px 20px;
-  margin-top: 32px;
+  padding: 10px 20px;
+}
+
+@media (min-width: 768px) {
+  body.has-auth-sidebar .site-legal-footer {
+    left: calc(var(--sidenav-width) + 12px);
+    width: auto;
+    transition: left 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  body.has-auth-sidebar.has-auth-sidebar-collapsed .site-legal-footer {
+    left: calc(var(--sidenav-collapsed-width) + 12px);
+  }
 }
 
 .site-legal-footer-inner {

@@ -52,12 +52,12 @@ export const ContactUs = () => {
   const isAdmin = authSession.isAdmin;
   const currentUser = authSession.user;
 
-  // Tabs: "contact" | "collab" | "ticket" | "registry" | "grievance"
+  // Tabs: "collab" | "ticket" | "registry" | "grievance"
   // Admins only see ticket resolution & submission tabs ("ticket" | "registry")
   const [activeTab, setActiveTab] = useState(() => {
     const initial = searchParams.get("tab");
-    const allowed = isAdmin ? ["ticket", "registry"] : ["contact", "collab", "ticket", "registry", "grievance"];
-    return allowed.includes(initial) ? initial : isAdmin ? "registry" : "contact";
+    const allowed = isAdmin ? ["ticket", "registry"] : ["collab", "ticket", "registry", "grievance"];
+    return allowed.includes(initial) ? initial : isAdmin ? "registry" : "ticket";
   });
 
   const selectTab = (nextTab) => {
@@ -68,7 +68,7 @@ export const ContactUs = () => {
 
   useEffect(() => {
     const tabParam = searchParams.get("tab");
-    const allowed = isAdmin ? ["ticket", "registry"] : ["contact", "collab", "ticket", "registry", "grievance"];
+    const allowed = isAdmin ? ["ticket", "registry"] : ["collab", "ticket", "registry", "grievance"];
     if (tabParam && allowed.includes(tabParam)) {
       setActiveTab(tabParam);
     }
@@ -211,7 +211,7 @@ export const ContactUs = () => {
       setAuthSession(session);
       if (session.isAdmin) {
         setViewScope("all");
-        setActiveTab((prev) => (prev === "contact" || prev === "collab" || prev === "grievance" ? "registry" : prev));
+        setActiveTab((prev) => (prev === "collab" || prev === "grievance" ? "registry" : prev));
       } else {
         setViewScope("my");
       }
@@ -1291,73 +1291,29 @@ ${proposalCheck.value}
 
         <Row className="mb-4 mt-2">
           <Col lg="10">
-            <h1 className="display-4 mb-2">{t("contact_me")} &amp; Commercial Desk</h1>
+            <h1 className="display-4 mb-2">
+              {activeTab === "collab"
+                ? "Commercial Desk"
+                : activeTab === "registry"
+                ? isAdmin
+                  ? "All Tickets & Status"
+                  : "My Tickets & Status"
+                : activeTab === "grievance"
+                ? "File Grievance"
+                : "Submit Issue Ticket"}
+            </h1>
             <p className="text-muted contact-header-sub">
-              Partner on high-performance enterprise systems, submit a commercial collaboration proposal, or manage issue tickets.
+              {activeTab === "collab"
+                ? "Partner on high-performance enterprise systems or submit a commercial collaboration proposal."
+                : activeTab === "registry"
+                ? "Track submitted issues, status updates, and resolution versions in one place."
+                : activeTab === "grievance"
+                ? "Submit a formal grievance or service escalation for direct review."
+                : "Report a bug, hardware telemetry issue, or product request with a trackable ticket code."}
             </p>
             <hr className="t_border my-4 ml-0 text-left" />
           </Col>
         </Row>
-
-        {/* Navigation Tabs (Direct Message & Commercial Collaboration hidden for Admins) */}
-        <div className="contact-mode-tabs mb-4">
-          {!isAdmin && (
-            <>
-              <button
-                type="button"
-                className={`contact-mode-btn ${activeTab === "contact" ? "active" : ""}`}
-                onClick={() => selectTab("contact")}
-              >
-                <FiMessageSquare className="me-2" />
-                <span>Direct Message</span>
-              </button>
-
-              <button
-                type="button"
-                className={`contact-mode-btn ${activeTab === "collab" ? "active" : ""}`}
-                onClick={() => selectTab("collab")}
-              >
-                <FiBriefcase className="me-2" />
-                <span>Commercial Collaboration</span>
-                <span className="badge-new ms-2">Commercial</span>
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            className={`contact-mode-btn ${activeTab === "ticket" ? "active" : ""}`}
-            onClick={() => selectTab("ticket")}
-          >
-            <FiLifeBuoy className="me-2" />
-            <span>Submit Ticket</span>
-          </button>
-
-          <button
-            type="button"
-            className={`contact-mode-btn ${activeTab === "registry" ? "active" : ""}`}
-            onClick={() => selectTab("registry")}
-          >
-            <FiList className="me-2" />
-            <span>{isAdmin ? "All Tickets & Status" : "My Tickets & Status"}</span>
-            {isAuthenticated && (
-              <span className={`badge ${isAdmin ? "bg-success" : "bg-primary"} ms-2`}>
-                {isAdmin ? "Admin" : "User"}
-              </span>
-            )}
-          </button>
-
-          {!isAdmin && (
-            <button
-              type="button"
-              className={`contact-mode-btn ${activeTab === "grievance" ? "active" : ""}`}
-              onClick={() => selectTab("grievance")}
-            >
-              <FiFileText className="me-2" />
-              <span>File Grievance</span>
-            </button>
-          )}
-        </div>
 
         {alert.show && (
           <Alert
@@ -1478,77 +1434,6 @@ ${proposalCheck.value}
 
           {/* Right Action Panel */}
           <Col lg="8">
-            {/* ========================================================
-                TAB 1: DIRECT CONTACT FORM
-            ======================================================== */}
-            {!isAdmin && activeTab === "contact" && (
-              <div className="contact-form-wrap p-4 rounded-3">
-                <h4 className="mb-3">Send a Direct Message</h4>
-                <form onSubmit={handleContactSubmit} className="contact__form">
-                  <Row>
-                    <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Your Name *</label>
-                      <input
-                        className="form-control rounded-2"
-                        name="name"
-                        placeholder={t("name")}
-                        value={contactData.name}
-                        type="text"
-                        maxLength={100}
-                        required
-                        onChange={(e) => setContactData({ ...contactData, name: e.target.value })}
-                      />
-                    </Col>
-                    <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Your Email *</label>
-                      <input
-                        className="form-control rounded-2"
-                        name="email"
-                        placeholder={t("email")}
-                        type="email"
-                        maxLength={254}
-                        value={contactData.email}
-                        required
-                        onChange={(e) => setContactData({ ...contactData, email: e.target.value })}
-                      />
-                    </Col>
-                  </Row>
-
-                  <div className="form-group mb-3">
-                    <label className="form-label small text-muted">Subject</label>
-                    <input
-                      className="form-control rounded-2"
-                      name="subject"
-                      placeholder="e.g. Project Collaboration Inquiry"
-                      type="text"
-                      maxLength={180}
-                      value={contactData.subject}
-                      onChange={(e) => setContactData({ ...contactData, subject: e.target.value })}
-                    />
-                  </div>
-
-                  <div className="form-group mb-4">
-                    <label className="form-label small text-muted">Message *</label>
-                    <textarea
-                      className="form-control rounded-2"
-                      name="message"
-                      placeholder={t("message")}
-                      rows="5"
-                      maxLength={4000}
-                      value={contactData.message}
-                      onChange={(e) => setContactData({ ...contactData, message: e.target.value })}
-                      required
-                    ></textarea>
-                  </div>
-
-                  <button className="btn btn-primary px-4 py-2 d-inline-flex align-items-center gap-2" type="submit" disabled={loading}>
-                    {loading ? <Spinner animation="border" size="sm" /> : <FiSend />}
-                    <span>{loading ? t("sending") : t("send")}</span>
-                  </button>
-                </form>
-              </div>
-            )}
-
             {/* ========================================================
                 TAB 2: COMMERCIAL COLLABORATION FORM
             ======================================================== */}

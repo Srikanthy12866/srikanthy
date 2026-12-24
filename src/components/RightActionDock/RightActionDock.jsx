@@ -3,21 +3,18 @@ import "./style.css";
 import { Link } from "react-router-dom";
 import { Spinner } from "react-bootstrap";
 import {
-  FiSend,
   FiPackage,
-  FiMail,
+  FiBriefcase,
+  FiLifeBuoy,
+  FiList,
+  FiFileText,
   FiDownload,
-  FiAlertCircle,
-  FiHelpCircle,
-  FiGithub,
 } from "react-icons/fi";
 import { triggerResumeDownload } from "../../utils/getResume";
-import { socialprofils } from "../../content_option";
 
 export const RightActionDock = () => {
   const [downloading, setDownloading] = useState(false);
 
-  // Resume Download Handler
   const handleDownload = async () => {
     setDownloading(true);
     try {
@@ -30,18 +27,7 @@ export const RightActionDock = () => {
   return (
     <aside className="right-action-dock" aria-label="Action Hub">
       <div className="right-glass-rail">
-        {/* 1. Hire Me -> Dedicated Contact page with hire intent */}
-        <Link
-          to="/contact?type=hire"
-          className="action-btn hire-btn"
-          title="Hire Me / Consultation"
-          aria-label="Hire Me"
-        >
-          <FiSend className="action-icon" />
-          <span className="action-tooltip">Hire Me</span>
-        </Link>
-
-        {/* 2. Products -> Dedicated Products Page */}
+        {/* 1. Products */}
         <Link
           to="/products"
           className="action-btn"
@@ -52,18 +38,51 @@ export const RightActionDock = () => {
           <span className="action-tooltip">Products</span>
         </Link>
 
-        {/* 3. Contact Me -> Dedicated Contact Page */}
+        {/* 2. Commercial Desk (standalone) */}
         <Link
-          to="/contact"
+          to="/contact?tab=collab"
           className="action-btn"
-          title="Contact Me"
-          aria-label="Contact Me"
+          title="Commercial Desk & Partnerships"
+          aria-label="Commercial Desk"
         >
-          <FiMail className="action-icon" />
-          <span className="action-tooltip">Contact Me</span>
+          <FiBriefcase className="action-icon" />
+          <span className="action-tooltip">Commercial Desk</span>
         </Link>
 
-        {/* 4. Download Resume -> Stream PDF from backend */}
+        {/* 4. Submit Ticket (standalone) */}
+        <Link
+          to="/contact?tab=ticket"
+          className="action-btn"
+          title="Submit Issue Ticket"
+          aria-label="Submit Ticket"
+        >
+          <FiLifeBuoy className="action-icon text-warning" />
+          <span className="action-tooltip">Submit Ticket</span>
+        </Link>
+
+        {/* 5. Ticket Registry (standalone) */}
+        <Link
+          to="/contact?tab=registry"
+          className="action-btn"
+          title="Ticket Registry & Status"
+          aria-label="Ticket Registry"
+        >
+          <FiList className="action-icon" />
+          <span className="action-tooltip">Ticket Registry</span>
+        </Link>
+
+        {/* 6. File Grievance (standalone) */}
+        <Link
+          to="/contact?tab=grievance"
+          className="action-btn"
+          title="File Grievance"
+          aria-label="File Grievance"
+        >
+          <FiFileText className="action-icon" style={{ color: "#991b1b" }} />
+          <span className="action-tooltip">File Grievance</span>
+        </Link>
+
+        {/* 7. Download Resume */}
         <button
           type="button"
           className={`action-btn resume-btn ${downloading ? "downloading" : ""}`}
@@ -78,41 +97,6 @@ export const RightActionDock = () => {
             {downloading ? "Downloading PDF…" : "Download Resume"}
           </span>
         </button>
-
-        {/* 5. Report an Issue -> Dedicated Contact page with ticket tab */}
-        <Link
-          to="/contact?tab=ticket"
-          className="action-btn"
-          title="Report an Issue Ticket"
-          aria-label="Report an Issue"
-        >
-          <FiAlertCircle className="action-icon text-warning" />
-          <span className="action-tooltip">Report Issue</span>
-        </Link>
-
-        {/* 6. Suggestion for Product / Portfolio -> Dedicated Suggestion Page */}
-        <Link
-          to="/suggestion"
-          className="action-btn"
-          title="Suggest for Products or Portfolio"
-          aria-label="Suggestion"
-        >
-          <FiHelpCircle className="action-icon" />
-          <span className="action-tooltip">Suggestions</span>
-        </Link>
-
-        {/* 7. GitHub Details -> Opens GitHub repositories in new tab */}
-        <a
-          href={socialprofils.github || "https://github.com/Srikanthy12866?tab=repositories"}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="action-btn"
-          title="GitHub Repositories & Activity"
-          aria-label="GitHub Details"
-        >
-          <FiGithub className="action-icon" />
-          <span className="action-tooltip">GitHub Profile</span>
-        </a>
       </div>
     </aside>
   );

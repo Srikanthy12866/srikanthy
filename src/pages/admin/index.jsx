@@ -11,6 +11,7 @@ import {
   FiLayers,
   FiUsers,
   FiMail,
+  FiBriefcase,
   FiKey,
   FiCheckCircle,
   FiAlertTriangle,
@@ -81,7 +82,7 @@ const ADMIN_SECTION_META = {
   overview: { title: "Overview & Analytics", subtitle: "Real-time ecosystem metrics, trends, and service status." },
   tickets: { title: "All Tickets & Highlights", subtitle: "Review, update statuses, and highlight top issues across applications." },
   users: { title: "User Management", subtitle: "Search, filter, export, and manage registered user roles and accounts." },
-  contacts: { title: "Contact Inquiries", subtitle: "Review, accept, or reject incoming messages and collaboration inquiries." },
+  contacts: { title: "Commercial Collaboration Proposals", subtitle: "Review, accept, or reject incoming commercial collaboration proposals." },
   chat: { title: "Direct Chat", subtitle: "Communicate directly with users." },
   grievances: { title: "Grievances", subtitle: "Review filed grievances and dispatch official email resolutions." },
   support: { title: "Software Support Payments", subtitle: "Review PhonePe, GitHub Sponsors, and Direct UPI support payments and receipts." },
@@ -94,12 +95,12 @@ export const AdminDashboard = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [session, setSession] = useState(() => authService.getSession());
-  const allowedTabs = ["overview", "tickets", "users", "contacts", "chat", "grievances", "support", "donations", "ai"];
-  const routeSection = section || searchParams.get("tab") || "overview";
-  const activeTab = allowedTabs.includes(routeSection) ? routeSection : "overview";
+  const allowedTabs = ["tickets", "users", "contacts", "chat", "grievances", "support", "donations", "ai"];
+  const routeSection = section || searchParams.get("tab") || "tickets";
+  const activeTab = allowedTabs.includes(routeSection) ? routeSection : "tickets";
 
   const setActiveTab = useCallback((nextTab) => {
-    navigate(nextTab === "overview" ? "/admin" : `/admin/${nextTab}`);
+    navigate(nextTab === "tickets" ? "/admin" : `/admin/${nextTab}`);
   }, [navigate]);
 
   // Admin Login & Password Reset State (with anti-bot honeypot, timing, Turnstile)
@@ -1474,7 +1475,7 @@ export const AdminDashboard = () => {
   const accessDetails = dashboard?.accessDetails || {};
   const applications = dashboard?.applications || [];
 
-  const sectionMeta = ADMIN_SECTION_META[activeTab] || ADMIN_SECTION_META.overview;
+  const sectionMeta = ADMIN_SECTION_META[activeTab] || ADMIN_SECTION_META.tickets;
 
   return (
     <HelmetProvider>
@@ -2405,30 +2406,6 @@ export const AdminDashboard = () => {
                     </div>
                   </>
                 )}
-
-                {Array.isArray(authOverview?.deregisteredUsers) && authOverview.deregisteredUsers.length > 0 && (
-                  <div className="mt-4 pt-3 border-top">
-                    <h6 className="fw-bold mb-2">
-                      Deregistered Users Archive ({authOverview.deregisteredUsersCount ?? authOverview.deregisteredUsers.length})
-                    </h6>
-                    <div className="d-flex flex-column gap-2">
-                      {authOverview.deregisteredUsers.map((du) => (
-                        <div key={du.id} className="admin-ticket-item py-2 px-3">
-                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <div>
-                              <strong>{du.name}</strong> <code className="ms-1">orig #{du.originalUserId ?? "—"}</code>
-                              <div className="small text-muted">{du.email}</div>
-                            </div>
-                            <div className="text-end small text-muted">
-                              <div>Deregistered: {formatTimestamp(du.deregisteredAt)}</div>
-                              {du.reason && <div>Reason: {du.reason}</div>}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             </Col>
           </Row>
@@ -2442,15 +2419,15 @@ export const AdminDashboard = () => {
             <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
               <div>
                 <h5 className="admin-panel-title mb-1">
-                  <FiMail /> Portfolio Contact Inquiries ({contacts.length})
+                  <FiBriefcase /> Commercial Collaboration Proposals ({contacts.length})
                 </h5>
                 <p className="text-muted small mb-0">
-                  <strong>Add</strong> accepts the proposal (creates an account &amp; emails credentials only if the user does not already exist) and opens a direct chat. <strong>Remove</strong> sends a polite rejection email and removes the inquiry.
+                  <strong>Add</strong> accepts the proposal (creates an account &amp; emails credentials only if the user does not already exist) and opens a chat. <strong>Remove</strong> sends a polite rejection email and removes the proposal.
                 </p>
               </div>
             </div>
             {contacts.length === 0 ? (
-              <div className="text-center py-4 text-muted">No contact inquiries recorded yet.</div>
+              <div className="text-center py-4 text-muted">No commercial collaboration proposals recorded yet.</div>
             ) : (
               <div className="d-flex flex-column gap-3">
                 {contacts.map((msg) => {
@@ -2485,7 +2462,7 @@ export const AdminDashboard = () => {
                               setActiveTab("chat");
                             }}
                           >
-                            <FiMessageCircle className="me-1" /> Open Direct Chat
+                            <FiMessageCircle className="me-1" /> Open Chat
                           </Button>
                         )}
                         <Button

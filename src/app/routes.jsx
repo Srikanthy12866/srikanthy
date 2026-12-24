@@ -6,7 +6,6 @@ import { Home } from "../pages/home";
 const Products = lazy(() => import("../pages/products").then((m) => ({ default: m.Products })));
 const ContactUs = lazy(() => import("../pages/contact").then((m) => ({ default: m.ContactUs })));
 const About = lazy(() => import("../pages/about").then((m) => ({ default: m.About })));
-const Suggestion = lazy(() => import("../pages/suggestion").then((m) => ({ default: m.Suggestion })));
 const AdminDashboard = lazy(() => import("../pages/admin").then((m) => ({ default: m.AdminDashboard })));
 const ChatPage = lazy(() => import("../pages/chat").then((m) => ({ default: m.ChatPage })));
 const ProfilePage = lazy(() => import("../pages/profile").then((m) => ({ default: m.ProfilePage })));
@@ -42,7 +41,7 @@ function AppRoutes() {
           <Route path="/portfolio" element={<Navigate to="/products" replace />} />
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<ContactUs />} />
-          <Route path="/suggestion" element={<Suggestion />} />
+          <Route path="/suggestion" element={<Navigate to="/contact?tab=ticket" replace />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/:section" element={<AdminDashboard />} />
           <Route path="/chat" element={<ChatPage />} />

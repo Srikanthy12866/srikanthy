@@ -1,9 +1,46 @@
+.chat-page-container.is-guest {
+  padding-top: 32px;
+}
+
+.chat-page-container.is-authed {
+  padding-top: 112px;
+}
+
+.chat-page-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1025;
+  background: var(--bg-color);
+  border-bottom: 1px solid var(--card-border);
+  box-shadow: 0 2px 0 var(--paper-fold);
+  padding: 12px 24px;
+}
+
+@media (min-width: 768px) {
+  body.has-auth-sidebar .chat-page-topbar {
+    top: 0;
+    left: calc(var(--sidenav-width) + 12px);
+    transition: left 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  body.has-auth-sidebar.has-auth-sidebar-collapsed .chat-page-topbar {
+    left: calc(var(--sidenav-collapsed-width) + 12px);
+  }
+
+  body.has-auth-sidebar .chat-page-container.is-authed {
+    padding-top: 98px;
+  }
+}
+
 .chat-auth-gate,
 .chat-sidebar-panel,
 .chat-main-panel {
-  background: var(--card-bg, rgba(15, 23, 42, 0.72));
-  border: 1px solid var(--card-border, rgba(148, 163, 184, 0.22));
-  border-radius: 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg, 4px);
+  box-shadow: var(--paper-shadow);
   color: var(--text-color);
 }
 
@@ -26,9 +63,9 @@
   width: 100%;
   text-align: left;
   padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--card-border, rgba(148, 163, 184, 0.16));
-  background: rgba(148, 163, 184, 0.06);
+  border-radius: var(--radius-xs, 2px);
+  border: 1px solid var(--card-border);
+  background: var(--primary-color);
   color: var(--text-color);
   cursor: pointer;
   display: flex;
@@ -37,8 +74,8 @@
 }
 
 .chat-thread-item.active {
-  border-color: var(--accent-color, #38bdf8);
-  background: rgba(56, 189, 248, 0.14);
+  border-color: var(--accent-color);
+  background: var(--badge-bg);
 }
 
 .chat-thread-fp {
@@ -55,7 +92,7 @@
 
 .chat-panel-header {
   padding: 14px 18px;
-  border-bottom: 1px solid var(--card-border, rgba(148, 163, 184, 0.18));
+  border-bottom: 1px solid var(--card-border);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -77,7 +114,7 @@
   font-size: 0.72rem;
   font-weight: 700;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs, 2px);
   background: rgba(34, 197, 94, 0.16);
   color: var(--success-text, #22c55e);
 }

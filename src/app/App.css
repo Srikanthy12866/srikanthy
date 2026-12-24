@@ -1,3 +1,16 @@
+#root {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+#main-content {
+    flex: 1 0 auto;
+    position: relative;
+    z-index: 2;
+    padding-bottom: 60px;
+}
+
 .s_c {
     position: relative;
     z-index: 2;

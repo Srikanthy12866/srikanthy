@@ -1,86 +1,83 @@
 :root {
-    --bg-color: #0c0d12;
-    --primary-color: #12141c;
-    --secondary-color: #ffffff;
-    --card-bg: rgba(22, 25, 36, 0.78);
-    --card-border: rgba(255, 255, 255, 0.12);
-    --border-color: rgba(255, 255, 255, 0.14);
-    --input-bg: rgba(15, 18, 28, 0.85);
-    --text-color: #f1f5f9;
-    --text-color-2: #cbd5e1;
-    --text-color-3: #38bdf8;
-    --accent-color: #38bdf8;
-    --accent-contrast: #0c0d12;
-    --accent-glow: rgba(56, 189, 248, 0.25);
-    --dock-bg: rgba(18, 20, 28, 0.85);
-    --dock-border: rgba(255, 255, 255, 0.12);
-    --overlay-color: rgba(12, 13, 18, 0.85);
-    --badge-bg: rgba(56, 189, 248, 0.14);
-    --badge-color: #38bdf8;
-    --success-text: #4ade80;
-    --warning-text: #fbbf24;
-    --danger-text: #f87171;
+    /* Midnight Folded Paper (Dark Origami) */
+    --bg-color: #12141c;
+    --primary-color: #1b1f2b;
+    --secondary-color: #f3efe6;
+    --card-bg: #181c27;
+    --card-border: rgba(243, 239, 230, 0.16);
+    --border-color: rgba(243, 239, 230, 0.22);
+    --input-bg: #10131a;
+    --text-color: #f3efe6;
+    --text-color-2: #c5bdb0;
+    --text-color-3: #f08365;
+    --accent-color: #e26d4e;
+    --accent-contrast: #12141c;
+    --accent-glow: rgba(226, 109, 78, 0.28);
+    --paper-fold: rgba(243, 239, 230, 0.1);
+    --paper-shadow: 4px 4px 0px rgba(0, 0, 0, 0.42);
+    --paper-shadow-sm: 2px 2px 0px rgba(0, 0, 0, 0.36);
+    --paper-crease: rgba(243, 239, 230, 0.04);
+    --dock-bg: rgba(24, 28, 39, 0.94);
+    --dock-border: rgba(243, 239, 230, 0.2);
+    --overlay-color: rgba(18, 20, 28, 0.9);
+    --badge-bg: rgba(226, 109, 78, 0.14);
+    --badge-color: #f08365;
+    --success-text: #74c69d;
+    --warning-text: #e9c46a;
+    --danger-text: #f28482;
 }
 
 [data-theme="light"] {
-    --bg-color: #f8fafc;
-    --primary-color: #eef2f6;
-    --secondary-color: #0f172a;
-    --card-bg: rgba(255, 255, 255, 0.94);
-    --card-border: rgba(15, 23, 42, 0.12);
-    --border-color: rgba(15, 23, 42, 0.16);
-    --input-bg: #ffffff;
-    --text-color: #0f172a;
-    --text-color-2: #334155;
-    --text-color-3: #0369a1;
-    --accent-color: #0284c7;
-    --accent-contrast: #ffffff;
-    --accent-glow: rgba(2, 132, 199, 0.2);
-    --dock-bg: rgba(255, 255, 255, 0.92);
-    --dock-border: rgba(15, 23, 42, 0.14);
-    --overlay-color: rgba(248, 250, 252, 0.88);
-    --badge-bg: rgba(2, 132, 199, 0.1);
-    --badge-color: #0369a1;
-    --success-text: #15803d;
-    --warning-text: #b45309;
+    /* Warm Washi Paper (Light Origami) */
+    --bg-color: #f4efe6;
+    --primary-color: #ebe3d5;
+    --secondary-color: #1e2028;
+    --card-bg: #fffdf8;
+    --card-border: rgba(30, 32, 40, 0.18);
+    --border-color: rgba(30, 32, 40, 0.24);
+    --input-bg: #faf6ee;
+    --text-color: #1e2028;
+    --text-color-2: #4a4e5c;
+    --text-color-3: #b83b27;
+    --accent-color: #c2412d;
+    --accent-contrast: #fffdf8;
+    --accent-glow: rgba(194, 65, 45, 0.22);
+    --paper-fold: rgba(30, 32, 40, 0.08);
+    --paper-shadow: 4px 4px 0px rgba(30, 32, 40, 0.14);
+    --paper-shadow-sm: 2px 2px 0px rgba(30, 32, 40, 0.12);
+    --paper-crease: rgba(30, 32, 40, 0.045);
+    --dock-bg: rgba(255, 253, 248, 0.95);
+    --dock-border: rgba(30, 32, 40, 0.2);
+    --overlay-color: rgba(244, 239, 230, 0.92);
+    --badge-bg: rgba(194, 65, 45, 0.1);
+    --badge-color: #b83b27;
+    --success-text: #2d6a4f;
+    --warning-text: #9c6615;
     --danger-text: #b91c1c;
 }
 
 html {
     scroll-behavior: smooth;
-    scrollbar-gutter: stable;
 }
 
 html,
 body {
-    height: 100%;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-color) transparent;
+    min-height: 100%;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
 }
 
-/* Sleek, accessible theme-aware scrollbar */
-*::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
-}
-
-*::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-*::-webkit-scrollbar-thumb {
-    background: var(--border-color);
-    border-radius: 9999px;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-    background: var(--accent-color);
-}
-
+/* Hide scrollbars visually while preserving scrolling */
 * {
     box-sizing: border-box;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-color) transparent;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
 }
 
 /* Accessible Skip-to-Content Link */
@@ -92,10 +89,10 @@ body {
     background: var(--accent-color);
     color: var(--accent-contrast) !important;
     padding: 8px 16px;
-    border-radius: 9999px;
+    border-radius: 2px;
     font-size: 0.85rem;
     font-weight: 700;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--paper-shadow);
     transition: top 0.15s ease;
 }
 
@@ -116,9 +113,13 @@ body {
 body {
     margin: 0;
     min-height: 100%;
-    overflow-x: hidden;
-    overflow-y: visible;
+    overflow-x: clip;
     background-color: var(--bg-color);
+    background-image:
+        radial-gradient(var(--paper-crease) 1.25px, transparent 1.25px),
+        linear-gradient(to right, var(--paper-crease) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--paper-crease) 1px, transparent 1px);
+    background-size: 32px 32px, 96px 96px, 96px 96px;
     color: var(--text-color);
     font-family: 'Raleway', sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -141,6 +142,7 @@ h5,
 h6 {
     font-family: Marcellus, 'Raleway', sans-serif;
     color: var(--text-color);
+    letter-spacing: 0.01em;
 }
 
 a,
@@ -207,16 +209,16 @@ code {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 2px;
-    color: var(--accent-color);
+    color: var(--badge-color);
     background: var(--badge-bg);
     padding: 5px 12px;
-    border-radius: 20px;
     margin-bottom: 12px;
-    border: 1px solid var(--accent-glow);
+    border: 1px solid var(--accent-color);
+    box-shadow: var(--paper-shadow-sm);
 }
 
 .section-heading {
@@ -232,18 +234,19 @@ code {
 }
 
 /* ==========================================================================
-   UNIVERSAL ROUNDED EDGES DESIGN SYSTEM
+   ORIGAMI FOLDED-PAPER DESIGN SYSTEM
+   Crisp edges, folded corner accents, hard-offset paper shadows
    ========================================================================== */
 :root {
-    --radius-xs: 8px;
-    --radius-sm: 12px;
-    --radius-md: 16px;
-    --radius-lg: 24px;
-    --radius-xl: 32px;
-    --radius-full: 9999px;
+    --radius-xs: 2px;
+    --radius-sm: 2px;
+    --radius-md: 3px;
+    --radius-lg: 4px;
+    --radius-xl: 4px;
+    --radius-full: 2px;
 }
 
-/* Universal Button Rounding (exclude utility/grid/icon-rail buttons) */
+/* Crisp folded-edge buttons */
 .btn,
 button:not(.menu__button):not(.users-toolbar-btn):not(.users-page-btn):not(.user-sidenav__toggle):not(.user-sidenav__action-btn):not(.password-toggle-btn),
 .custom-btn,
@@ -253,10 +256,10 @@ button:not(.menu__button):not(.users-toolbar-btn):not(.users-page-btn):not(.user
 .btn-action-deb,
 .btn-action-view,
 .modal-footer-custom button {
-    border-radius: var(--radius-full) !important;
+    border-radius: var(--radius-xs) !important;
 }
 
-/* Universal Card & Panel Rounding */
+/* Origami Card & Panel Geometry with Paper Depth */
 .card,
 .content-card,
 .suggestion-card,
@@ -272,9 +275,27 @@ button:not(.menu__button):not(.users-toolbar-btn):not(.users-page-btn):not(.user
 .guide-card,
 .modal-content {
     border-radius: var(--radius-lg) !important;
+    border: 1px solid var(--card-border) !important;
+    box-shadow: var(--paper-shadow);
+    position: relative;
 }
 
-/* Universal Form & Input Rounding */
+/* Subtle folded-paper corner dog-ear accent on primary cards */
+.content-card::after,
+.product-card-custom::after,
+.service-card::after,
+.timeline-card::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 18px;
+    height: 18px;
+    background: linear-gradient(225deg, var(--bg-color) 48%, var(--border-color) 48%, var(--border-color) 52%, var(--primary-color) 52%);
+    pointer-events: none;
+}
+
+/* Crisp Form & Input Edges */
 .form-control,
 .form-select,
 .custom-input,
@@ -285,10 +306,10 @@ input[type="password"],
 input[type="search"],
 textarea,
 select {
-    border-radius: var(--radius-md) !important;
+    border-radius: var(--radius-sm) !important;
 }
 
-/* Universal Badges, Chips & Pills */
+/* Folded Badges, Chips & Tabs (hanko-seal feel) */
 .badge,
 .section-tag,
 .specialty-badge,
@@ -302,35 +323,39 @@ select {
 .nav-tab-btn,
 .contact-mode-btn,
 .contact-mode-tabs {
-    border-radius: var(--radius-full) !important;
+    border-radius: var(--radius-xs) !important;
 }
 
-/* Universal Alert Rounding */
+/* Crisp Alert Paper Slips */
 .alert {
-    border-radius: var(--radius-md) !important;
+    border-radius: var(--radius-sm) !important;
+    box-shadow: var(--paper-shadow-sm);
+    border-left-width: 4px !important;
 }
 
-/* Universal Progress Bar Rounding */
+/* Angular Progress Bars */
 .progress,
 .progress-bar,
 .skill-bar-outer,
 .skill-bar-inner {
-    border-radius: var(--radius-full) !important;
+    border-radius: 0px !important;
 }
 
-/* Universal Image Rounding */
+/* Sharp Framed Images */
 .hero-avatar,
 .hero-photo-frame,
 .product-image-wrapper {
-    border-radius: var(--radius-xl) !important;
+    border-radius: var(--radius-md) !important;
     overflow: hidden;
+    box-shadow: var(--paper-shadow);
+    border: 1px solid var(--border-color);
 }
 
-/* Universal Code Block Rounding */
+/* Crisp Code Blocks */
 pre,
 code,
 .terminal-block {
-    border-radius: var(--radius-sm) !important;
+    border-radius: var(--radius-xs) !important;
 }
 
 /* ==========================================================================
@@ -352,7 +377,7 @@ code,
     background-color: var(--input-bg);
     color: var(--text-color);
     border-color: var(--accent-color);
-    box-shadow: 0 0 0 0.2rem var(--accent-glow);
+    box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
 .form-control::placeholder {
@@ -361,9 +386,10 @@ code,
 }
 
 .modal-content {
-    background-color: var(--primary-color);
+    background-color: var(--card-bg);
     color: var(--text-color);
-    border: 1px solid var(--card-border);
+    border: 1px solid var(--border-color);
+    box-shadow: 8px 8px 0px rgba(0, 0, 0, 0.25);
 }
 
 .modal-header,
@@ -372,8 +398,8 @@ code,
 }
 
 .modal-backdrop.show {
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
 }
 
 .border-top,

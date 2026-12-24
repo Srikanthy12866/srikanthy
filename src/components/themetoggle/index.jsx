@@ -5,8 +5,8 @@ import "./style.css";
 const THEMES = ["dark", "light"];
 
 const THEME_META = {
-  dark: { label: "Dark · Stars", next: "Light (Snow)" },
-  light: { label: "Light · Snow", next: "Dark (Stars)" },
+  dark: { label: "Dark · Midnight Paper", next: "Light (Washi Paper)" },
+  light: { label: "Light · Washi Paper", next: "Dark (Midnight Paper)" },
 };
 
 const Themetoggle = () => {

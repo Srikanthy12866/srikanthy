@@ -80,8 +80,6 @@ const Headermain = () => {
     !session.isAuthenticated ||
     session.hasClientAccess ||
     session.hasAssetAccess("asset:chat:client");
-  const showAdminConsoleMenu =
-    !session.isAuthenticated || session.hasAdminAccess;
 
   const isTicketsActive = location.pathname === "/contact";
   const isChatActive = location.pathname === "/chat";
@@ -119,7 +117,7 @@ const Headermain = () => {
                 to="/chat"
                 className={`header-admin-pill ${isChatActive ? "is-current-route" : ""}`}
                 aria-current={isChatActive ? "page" : undefined}
-                title="Direct Chat"
+                title="Chat"
               >
                 <FiMessageCircle size={15} />
                 <span className="d-none d-sm-inline">Chat</span>
@@ -155,18 +153,16 @@ const Headermain = () => {
               <span className="d-none d-sm-inline">Sponsor</span>
             </Link>
 
-            {/* Admin Menu: Visible to Guests (Admin Login) and Admins */}
-            {showAdminConsoleMenu && (
+            {/* Admin Console: Visible only when already signed in as Admin */}
+            {session.hasAdminAccess && (
               <Link
                 to="/admin"
-                className={`header-admin-pill ${session.hasAdminAccess ? "is-admin-active" : ""} ${isAdminActive ? "is-current-route" : ""}`}
+                className={`header-admin-pill is-admin-active ${isAdminActive ? "is-current-route" : ""}`}
                 aria-current={isAdminActive ? "page" : undefined}
-                title={session.hasAdminAccess ? "Admin Console" : "Admin Login"}
+                title="Admin Console"
               >
                 <FiShield size={15} />
-                <span className="d-none d-sm-inline">
-                  {session.hasAdminAccess ? "Admin Console" : "Admin Login"}
-                </span>
+                <span className="d-none d-sm-inline">Admin Console</span>
               </Link>
             )}
 

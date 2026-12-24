@@ -107,8 +107,8 @@ export function UserSideNav({ session, unreadChat = 0 }) {
     if (item.tab) {
       return location.pathname === "/contact" && effectiveContactTab === item.tab;
     }
-    if (item.to === "/admin") {
-      return (location.pathname === "/admin" || location.pathname === "/admin/overview") && !currentTab;
+    if (item.to === "/admin/tickets") {
+      return (location.pathname === "/admin" || location.pathname === "/admin/tickets") && !currentTab;
     }
     return location.pathname === item.to;
   };
@@ -121,12 +121,6 @@ export function UserSideNav({ session, unreadChat = 0 }) {
 
   const workspaceItems = isAdmin
     ? [
-        {
-          key: "admin-overview",
-          label: "Dashboard",
-          to: "/admin",
-          icon: FiBarChart2,
-        },
         {
           key: "admin-tickets",
           label: "All Tickets",
@@ -141,13 +135,13 @@ export function UserSideNav({ session, unreadChat = 0 }) {
         },
         {
           key: "admin-contacts",
-          label: "Contact Inquiries",
+          label: "Commercial Proposals",
           to: "/admin/contacts",
-          icon: FiMail,
+          icon: FiBriefcase,
         },
         {
           key: "chat",
-          label: "Direct Chat",
+          label: "Chat",
           to: "/chat",
           icon: FiMessageCircle,
           badge: unreadChat > 0 ? unreadChat : null,
@@ -188,17 +182,10 @@ export function UserSideNav({ session, unreadChat = 0 }) {
         },
         {
           key: "chat",
-          label: "Direct Chat",
+          label: "Chat",
           to: "/chat",
           icon: FiMessageCircle,
           badge: unreadChat > 0 ? unreadChat : null,
-        },
-        {
-          key: "direct-msg",
-          label: "Direct Message",
-          to: "/contact?tab=contact",
-          tab: "contact",
-          icon: FiMessageSquare,
         },
         {
           key: "collab",
@@ -301,8 +288,12 @@ export function UserSideNav({ session, unreadChat = 0 }) {
 
         {/* Scrollable nav sections */}
         <nav className="user-sidenav__nav" aria-label="Primary navigation">
-          {renderGroup("Overview", overviewItems)}
-          <div className="user-sidenav__divider" />
+          {!isAdmin && (
+            <>
+              {renderGroup("Overview", overviewItems)}
+              <div className="user-sidenav__divider" />
+            </>
+          )}
           {renderGroup(isAdmin ? "Administration" : "Workspace", workspaceItems)}
         </nav>
 

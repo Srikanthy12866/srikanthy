@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import "./style.css";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import Typewriter from "typewriter-effect";
@@ -9,53 +9,29 @@ import {
   worktimeline,
   skillGroups,
   services,
-  products,
-  contactConfig,
 } from "../../content_option";
 import blackAndWhiteImage from "../../assets/images/black-and-white-image.png";
-import { useTranslation } from "react-i18next";
 import {
   FiCpu,
   FiLayers,
   FiTerminal,
-  FiShield,
-  FiArrowRight,
   FiDownload,
   FiBriefcase,
   FiCheckCircle,
   FiCalendar,
   FiMapPin,
-  FiExternalLink,
-  FiGithub,
-  FiMail,
-  FiMessageSquare,
-  FiAlertCircle,
-  FiSend,
-  FiActivity,
   FiCode,
   FiDatabase,
   FiServer,
   FiBox,
 } from "react-icons/fi";
-import { SiUbuntu, SiLinux } from "react-icons/si";
 import { triggerResumeDownload } from "../../utils/getResume";
 import { SideNav } from "../../components/SideNav/SideNav";
 import { RightActionDock } from "../../components/RightActionDock/RightActionDock";
-import { UbuntuDownloadCenter } from "../../components/UbuntuDownloadCenter/UbuntuDownloadCenter";
 import { TicketTracker } from "../../components/TicketTracker/TicketTracker";
-import { ProjectIssuesModal } from "../../components/HighlightedTickets/HighlightedTickets";
-import { pingMicroservices } from "../../utils/healthCheck";
-import { authService } from "../../utils/authService";
-import { validateEmail, validateMessageBody, validateName, validateSingleLineField } from "../../utils/validation";
-import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
-import { Container, Row, Col, Alert, Modal, Button, Spinner } from "react-bootstrap";
+import { Container, Row, Col, Spinner } from "react-bootstrap";
 
 export const Home = () => {
-  const { t } = useTranslation();
-
-  // Ubuntu Download Center Modal for Go Seeker
-  const [showDownloadCenter, setShowDownloadCenter] = useState(false);
-  const [showGoSeekIssues, setShowGoSeekIssues] = useState(false);
   const [downloadingResume, setDownloadingResume] = useState(false);
 
   const handleResumeDownload = async () => {
@@ -67,209 +43,6 @@ export const Home = () => {
       setDownloadingResume(false);
     }
   };
-
-  // Contact & Ticket Form State
-  const [activeContactTab, setActiveContactTab] = useState("contact"); // "contact" | "ticket"
-  const [contactData, setContactData] = useState({
-    name: "",
-    email: "",
-    subject: "",
-    message: "",
-  });
-  const [ticketData, setTicketData] = useState({
-    appSource: "Go-Seek",
-    title: "",
-    description: "",
-    userName: "",
-    userEmail: "",
-    priority: "MEDIUM",
-  });
-  const [formLoading, setFormLoading] = useState(false);
-  const [formAlert, setFormAlert] = useState({
-    show: false,
-    variant: "success",
-    message: "",
-    ticketCode: null,
-  });
-
-  // Microservice Health State
-  const [systemStatus, setSystemStatus] = useState({
-    backend: "checking",
-    auth: "checking",
-  });
-
-  // Run health check on mount and repeat every 10 min
-  useEffect(() => {
-    const runHealthCheck = () => {
-      pingMicroservices().then((results) => {
-        if (Array.isArray(results)) {
-          const backendRes = results.find((r) => r && r.name === "go-seek-backend");
-          const authRes = results.find((r) => r && r.name === "auth-service");
-          setSystemStatus({
-            backend: backendRes && backendRes.ok ? "online" : "waking",
-            auth: authRes && authRes.ok ? "online" : "waking",
-          });
-        }
-      });
-    };
-
-    runHealthCheck();
-    const interval = setInterval(runHealthCheck, 10 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Handle URL hash changes
-  useEffect(() => {
-    if (window.location.hash === "#report-ticket") {
-      setActiveContactTab("ticket");
-    }
-  }, []);
-
-  const handleContactSubmit = async (e) => {
-    e.preventDefault();
-    if (formLoading) return;
-
-    const nameCheck = validateName(contactData.name, "Your name");
-    if (!nameCheck.valid) {
-      setFormAlert({ show: true, variant: "danger", message: nameCheck.error, ticketCode: null });
-      return;
-    }
-    const emailCheck = validateEmail(contactData.email, "Your email");
-    if (!emailCheck.valid) {
-      setFormAlert({ show: true, variant: "danger", message: emailCheck.error, ticketCode: null });
-      return;
-    }
-    const subjCheck = validateSingleLineField(contactData.subject, "Subject", { required: true, min: 3, max: 200 });
-    if (!subjCheck.valid) {
-      setFormAlert({ show: true, variant: "danger", message: subjCheck.error, ticketCode: null });
-      return;
-    }
-    const msgCheck = validateMessageBody(contactData.message, "Message", { min: 10, max: 4000 });
-    if (!msgCheck.valid) {
-      setFormAlert({ show: true, variant: "danger", message: msgCheck.error, ticketCode: null });
-      return;
-    }
-
-    setFormLoading(true);
-    setFormAlert({ show: false, variant: "success", message: "", ticketCode: null });
-
-    try {
-      const response = await fetchWithTimeout(contactConfig.apiEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: nameCheck.value,
-          email: emailCheck.value,
-          subject: subjCheck.value,
-          message: msgCheck.value,
-        }),
-      });
-
-      const data = await safeParseJson(response);
-      if (!response.ok) {
-        throw new Error(extractApiErrorMessage(data, "Failed to submit message.", response.status));
-      }
-
-      setFormAlert({
-        show: true,
-        variant: "success",
-        message: "Thank you! Your message has been sent directly to Srikanth.",
-        ticketCode: null,
-      });
-      setContactData({ name: "", email: "", subject: "", message: "" });
-    } catch (err) {
-      setFormAlert({
-        show: true,
-        variant: "danger",
-        message: err.message || "Unable to send your message right now. Please try again.",
-        ticketCode: null,
-      });
-    } finally {
-      setFormLoading(false);
-    }
-  };
-
-  const handleTicketSubmit = async (e) => {
-    e.preventDefault();
-    if (formLoading) return;
-
-    const nameCheck = validateName(ticketData.userName, "Reporter name");
-    if (!nameCheck.valid) {
-      setFormAlert({ show: true, variant: "danger", message: nameCheck.error, ticketCode: null });
-      return;
-    }
-    const emailCheck = validateEmail(ticketData.userEmail, "Reporter email");
-    if (!emailCheck.valid) {
-      setFormAlert({ show: true, variant: "danger", message: emailCheck.error, ticketCode: null });
-      return;
-    }
-    const titleCheck = validateSingleLineField(ticketData.title, "Issue title", { required: true, min: 4, max: 200 });
-    if (!titleCheck.valid) {
-      setFormAlert({ show: true, variant: "danger", message: titleCheck.error, ticketCode: null });
-      return;
-    }
-    const descCheck = validateMessageBody(ticketData.description, "Issue description", { min: 10, max: 4000 });
-    if (!descCheck.valid) {
-      setFormAlert({ show: true, variant: "danger", message: descCheck.error, ticketCode: null });
-      return;
-    }
-
-    setFormLoading(true);
-    setFormAlert({ show: false, variant: "success", message: "", ticketCode: null });
-
-    try {
-      const payload = {
-        ...ticketData,
-        userName: nameCheck.value,
-        userEmail: emailCheck.value,
-        title: titleCheck.value,
-        description: descCheck.value,
-      };
-      const session = authService.getSession();
-      const response = session.isAuthenticated
-        ? await authService.authorizedFetch(contactConfig.ticketEndpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          })
-        : await fetchWithTimeout(contactConfig.ticketEndpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-
-      const data = await safeParseJson(response);
-      if (!response.ok) {
-        throw new Error(extractApiErrorMessage(data, "Failed to create issue ticket.", response.status));
-      }
-
-      setFormAlert({
-        show: true,
-        variant: "success",
-        message: `Issue ticket logged successfully! Notification sent to ${contactConfig.YOUR_EMAIL}.`,
-        ticketCode: data.ticketCode,
-      });
-      setTicketData({
-        appSource: "Go-Seek",
-        title: "",
-        description: "",
-        userName: session.user?.name || "",
-        userEmail: session.user?.email || "",
-        priority: "MEDIUM",
-      });
-    } catch (err) {
-      setFormAlert({
-        show: true,
-        variant: "danger",
-        message: err.message || "Unable to submit ticket right now. Please try again.",
-        ticketCode: null,
-      });
-    } finally {
-      setFormLoading(false);
-    }
-  };
-
-  const productGoSeek = products[0];
 
   return (
     <HelmetProvider>
@@ -353,15 +126,6 @@ export const Home = () => {
                 </div>
               </Col>
             </Row>
-          </Container>
-        </section>
-
-        {/* ========================================================
-            CUSTOMER SUPPORT & ISSUE TRACKING SECTION
-        ======================================================== */}
-        <section id="support" className="section-padding support-section pt-0">
-          <Container>
-            <TicketTracker />
           </Container>
         </section>
 
@@ -530,25 +294,24 @@ export const Home = () => {
               </p>
             </div>
 
-            {/* Categorized Skill Cards */}
             <Row className="g-4">
               {Object.entries(skillGroups).map(([category, items], i) => (
-                  <Col md="6" lg="4" key={i}>
-                    <div className="skill-group-card h-100">
-                      <div className="d-flex align-items-center gap-2 mb-3">
-                        <FiCpu className="text-primary fs-5" />
-                        <h5 className="m-0 group-title">{category}</h5>
-                      </div>
-                      <div className="skill-chips-wrap">
-                        {items.map((item, idx) => (
-                          <span key={idx} className="skill-chip-tag">
-                            {item}
-                          </span>
-                        ))}
-                      </div>
+                <Col md="6" lg="4" key={i}>
+                  <div className="skill-group-card h-100">
+                    <div className="d-flex align-items-center gap-2 mb-3">
+                      <FiCpu className="text-primary fs-5" />
+                      <h5 className="m-0 group-title">{category}</h5>
                     </div>
-                  </Col>
-                ))}
+                    <div className="skill-chips-wrap">
+                      {items.map((item, idx) => (
+                        <span key={idx} className="skill-chip-tag">
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </Col>
+              ))}
             </Row>
           </Container>
         </section>
@@ -590,288 +353,11 @@ export const Home = () => {
         </section>
 
         {/* ========================================================
-            SECTION 7: CONTACT & SUPPORT TICKETS (#contact)
+            CUSTOMER SUPPORT & ISSUE TRACKING SECTION (#support)
         ======================================================== */}
-        <section id="contact" className="section-padding contact-section">
+        <section id="support" className="section-padding support-section">
           <Container>
-            <div className="section-title-wrap">
-              <span className="section-tag">
-                <FiMail /> Get In Touch
-              </span>
-              <h2 className="section-heading">Contact &amp; Issue Ticketing Center</h2>
-              <p className="section-subheading">
-                Reach out for engineering consultations, hire me for full-stack contracts, or submit a technical issue ticket.
-              </p>
-            </div>
-
-            <Row className="g-4">
-              <Col lg="5">
-                <div className="content-card h-100">
-                  <h4 className="mb-3">Contact Information</h4>
-                  <p className="text-muted mb-4">{contactConfig.description}</p>
-
-                  <div className="contact-info-list mb-4">
-                    <div className="contact-info-item">
-                      <FiMail className="info-icon text-primary" />
-                      <div>
-                        <div className="label">Primary Email</div>
-                        <a href={`mailto:${contactConfig.YOUR_EMAIL}`} className="value">
-                          {contactConfig.YOUR_EMAIL}
-                        </a>
-                      </div>
-                    </div>
-
-                    <div className="contact-info-item">
-                      <FiTerminal className="info-icon text-primary" />
-                      <div>
-                        <div className="label">Architecture</div>
-                        <span className="value">High-Availability Enterprise Microservices</span>
-                      </div>
-                    </div>
-
-                    <div className="contact-info-item">
-                      <FiServer className="info-icon text-primary" />
-                      <div>
-                        <div className="label">Location</div>
-                        <span className="value">Hyderabad, India (Remote Available)</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-auto pt-3 border-top border-secondary-subtle">
-                    <button
-                      type="button"
-                      className="btn btn-outline-success w-100 d-flex align-items-center justify-content-center gap-2"
-                      disabled={downloadingResume}
-                      onClick={handleResumeDownload}
-                    >
-                      {downloadingResume ? <Spinner animation="border" size="sm" /> : <FiDownload />}
-                      <span>{downloadingResume ? "Downloading Resume…" : "Download Latest Resume (PDF)"}</span>
-                    </button>
-                  </div>
-                </div>
-              </Col>
-
-              <Col lg="7">
-                <div className="content-card">
-                  {/* Tabs: Direct Message vs Report Ticket */}
-                  <div className="contact-tabs-header mb-4">
-                    <button
-                      type="button"
-                      className={`contact-mode-tab ${activeContactTab === "contact" ? "active" : ""}`}
-                      onClick={() => {
-                        setActiveContactTab("contact");
-                        setFormAlert({ show: false });
-                      }}
-                    >
-                      <FiMessageSquare className="me-2" />
-                      <span>Direct Message</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`contact-mode-tab ${activeContactTab === "ticket" ? "active" : ""}`}
-                      onClick={() => {
-                        setActiveContactTab("ticket");
-                        setFormAlert({ show: false });
-                      }}
-                    >
-                      <FiAlertCircle className="me-2 text-warning" />
-                      <span>Report Issue Ticket</span>
-                    </button>
-                  </div>
-
-                  {formAlert.show && (
-                    <Alert variant={formAlert.variant} className="mb-4">
-                      <div>{formAlert.message}</div>
-                      {formAlert.ticketCode && (
-                        <div className="mt-2 font-monospace fw-bold">
-                          Ticket Reference Code: {formAlert.ticketCode}
-                        </div>
-                      )}
-                    </Alert>
-                  )}
-
-                  {activeContactTab === "contact" ? (
-                    /* Direct Message Form */
-                    <form onSubmit={handleContactSubmit}>
-                      <Row className="g-3">
-                        <Col md="6">
-                          <label className="form-label">Your Name</label>
-                          <input
-                            type="text"
-                            name="name"
-                            required
-                            className="form-control custom-input"
-                            placeholder="e.g. Alex Mercer"
-                            value={contactData.name}
-                            onChange={(e) => setContactData({ ...contactData, name: e.target.value })}
-                          />
-                        </Col>
-
-                        <Col md="6">
-                          <label className="form-label">Your Email</label>
-                          <input
-                            type="email"
-                            name="email"
-                            required
-                            className="form-control custom-input"
-                            placeholder="alex@domain.com"
-                            value={contactData.email}
-                            onChange={(e) => setContactData({ ...contactData, email: e.target.value })}
-                          />
-                        </Col>
-
-                        <Col xs="12">
-                          <label className="form-label">Subject</label>
-                          <input
-                            type="text"
-                            name="subject"
-                            required
-                            className="form-control custom-input"
-                            placeholder="Consultation / Job Opportunity / Architecture Inquiry"
-                            value={contactData.subject}
-                            onChange={(e) => setContactData({ ...contactData, subject: e.target.value })}
-                          />
-                        </Col>
-
-                        <Col xs="12">
-                          <label className="form-label">Message</label>
-                          <textarea
-                            name="message"
-                            rows="5"
-                            required
-                            className="form-control custom-input"
-                            placeholder="Detail your requirements, project scope, or message..."
-                            value={contactData.message}
-                            onChange={(e) => setContactData({ ...contactData, message: e.target.value })}
-                          ></textarea>
-                        </Col>
-
-                        <Col xs="12">
-                          <button
-                            type="submit"
-                            className="btn btn-primary custom-btn w-100 py-2 d-flex align-items-center justify-content-center"
-                            disabled={formLoading}
-                          >
-                            {formLoading ? (
-                              <Spinner animation="border" size="sm" className="me-2" />
-                            ) : (
-                              <FiSend className="me-2" />
-                            )}
-                            <span>{formLoading ? "Sending Message…" : "Send Message"}</span>
-                          </button>
-                        </Col>
-                      </Row>
-                    </form>
-                  ) : (
-                    /* Issue Ticket Form */
-                    <form onSubmit={handleTicketSubmit}>
-                      <Row className="g-3">
-                        <Col md="6">
-                          <label className="form-label">Target Application</label>
-                          <select
-                            name="appSource"
-                            className="form-select custom-input"
-                            value={ticketData.appSource}
-                            onChange={(e) => setTicketData({ ...ticketData, appSource: e.target.value })}
-                          >
-                            <option value="Go-Seek">Go-Seek Application</option>
-                            <option value="Srikanthy-Portfolio">Portfolio Website</option>
-                            <option value="go-seek-backend">Go-Seek Backend API</option>
-                            <option value="auth-service">Auth Service</option>
-                            <option value="email-service">Email Service</option>
-                            <option value="Atonomous-Agent">Autonomous AI Agent</option>
-                          </select>
-                        </Col>
-
-                        <Col md="6">
-                          <label className="form-label">Priority</label>
-                          <select
-                            name="priority"
-                            className="form-select custom-input"
-                            value={ticketData.priority}
-                            onChange={(e) => setTicketData({ ...ticketData, priority: e.target.value })}
-                          >
-                            <option value="LOW">Low</option>
-                            <option value="MEDIUM">Medium</option>
-                            <option value="HIGH">High</option>
-                            <option value="CRITICAL">Critical</option>
-                          </select>
-                        </Col>
-
-                        <Col md="6">
-                          <label className="form-label">Reporter Name</label>
-                          <input
-                            type="text"
-                            name="userName"
-                            required
-                            className="form-control custom-input"
-                            placeholder="Your name"
-                            value={ticketData.userName}
-                            onChange={(e) => setTicketData({ ...ticketData, userName: e.target.value })}
-                          />
-                        </Col>
-
-                        <Col md="6">
-                          <label className="form-label">Reporter Email</label>
-                          <input
-                            type="email"
-                            name="userEmail"
-                            required
-                            className="form-control custom-input"
-                            placeholder="your.email@domain.com"
-                            value={ticketData.userEmail}
-                            onChange={(e) => setTicketData({ ...ticketData, userEmail: e.target.value })}
-                          />
-                        </Col>
-
-                        <Col xs="12">
-                          <label className="form-label">Issue Title / Summary</label>
-                          <input
-                            type="text"
-                            name="title"
-                            required
-                            className="form-control custom-input"
-                            placeholder="Brief summary of the defect or telemetry issue"
-                            value={ticketData.title}
-                            onChange={(e) => setTicketData({ ...ticketData, title: e.target.value })}
-                          />
-                        </Col>
-
-                        <Col xs="12">
-                          <label className="form-label">Issue Description &amp; Reproduction Steps</label>
-                          <textarea
-                            name="description"
-                            rows="4"
-                            required
-                            className="form-control custom-input"
-                            placeholder="Describe expected vs actual behavior, environment details..."
-                            value={ticketData.description}
-                            onChange={(e) => setTicketData({ ...ticketData, description: e.target.value })}
-                          ></textarea>
-                        </Col>
-
-                        <Col xs="12">
-                          <button
-                            type="submit"
-                            className="btn btn-warning custom-btn w-100 py-2 d-flex align-items-center justify-content-center text-dark fw-bold"
-                            disabled={formLoading}
-                          >
-                            {formLoading ? (
-                              <Spinner animation="border" size="sm" className="me-2" />
-                            ) : (
-                              <FiAlertCircle className="me-2" />
-                            )}
-                            <span>{formLoading ? "Submitting Ticket…" : "Log Issue Ticket"}</span>
-                          </button>
-                        </Col>
-                      </Row>
-                    </form>
-                  )}
-                </div>
-              </Col>
-            </Row>
+            <TicketTracker />
           </Container>
         </section>
 
@@ -884,38 +370,6 @@ export const Home = () => {
           </Container>
         </footer>
       </div>
-
-      {/* Ubuntu Download Center Modal */}
-      <Modal
-        show={showDownloadCenter}
-        onHide={() => setShowDownloadCenter(false)}
-        size="xl"
-        centered
-        className="ubuntu-modal-override"
-      >
-        <Modal.Header closeButton>
-          <Modal.Title className="d-flex align-items-center gap-2">
-            <SiUbuntu className="text-warning" />
-            <span>Go Seeker — Ubuntu / Linux Hardware Telemetry Suite</span>
-          </Modal.Title>
-        </Modal.Header>
-        <Modal.Body className="p-0">
-          <UbuntuDownloadCenter
-            product={productGoSeek}
-            clientOS={{ name: "Ubuntu Linux", isUbuntu: true, isLinuxFamily: true }}
-            onGuideDownload={() => {}}
-            isUbuntuDetected={true}
-          />
-        </Modal.Body>
-      </Modal>
-
-      {/* Go-Seek Top Issues & Resolution Versions Modal */}
-      <ProjectIssuesModal
-        show={showGoSeekIssues}
-        onHide={() => setShowGoSeekIssues(false)}
-        projectName="Go-Seek"
-        source="Go-Seek"
-      />
     </HelmetProvider>
   );
 };

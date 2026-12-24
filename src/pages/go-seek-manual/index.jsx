@@ -96,7 +96,7 @@ export function GoSeekManualPage() {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
       setTimeout(() => setCopiedId(""), 1800);
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const handleDownloadManual = () => {
@@ -149,19 +149,18 @@ export function GoSeekManualPage() {
           </Link>
           <div className="d-flex gap-2 flex-wrap">
             <Button
-              variant="outline-secondary"
               size="sm"
-              className="manual-action-btn"
+              className="manual-action-btn manual-action-btn--outline"
               onClick={() => loadLatest(true)}
               disabled={refreshing || loading}
             >
               <FiRefreshCw className={`me-1 ${refreshing ? "spin-icon" : ""}`} />
               {refreshing ? "Syncing…" : "Sync Latest"}
             </Button>
-            <Button variant="success" size="sm" className="manual-action-btn" onClick={handleDownloadManual}>
+            <Button size="sm" className="manual-action-btn manual-action-btn--primary" onClick={handleDownloadManual}>
               <FiDownload className="me-1" /> Download Manual (.md)
             </Button>
-            <Button variant="outline-light" size="sm" className="manual-action-btn" onClick={() => window.print()}>
+            <Button size="sm" className="manual-action-btn manual-action-btn--outline" onClick={() => window.print()}>
               <FiPrinter className="me-1" /> Print / PDF
             </Button>
           </div>
@@ -169,7 +168,7 @@ export function GoSeekManualPage() {
 
         {loading && !liveData ? (
           <div className="manual-section-card text-center py-5">
-            <Spinner animation="border" variant="success" className="mb-3" />
+            <Spinner animation="border" className="mb-3 manual-spinner" />
             <p className="mb-0 text-muted">Syncing latest go-seek package metadata, API table, and changelog…</p>
           </div>
         ) : (
@@ -200,10 +199,10 @@ export function GoSeekManualPage() {
               </div>
 
               <div className="manual-badges-row">
-                <Badge bg="success" className="manual-meta-badge">Latest: v{meta?.version}</Badge>
-                <Badge bg="dark" className="manual-meta-badge">Runtime Deps: {meta?.runtimeDependencies ?? 0}</Badge>
-                <Badge bg="dark" className="manual-meta-badge">Node {meta?.nodeRequirement || ">=20"}</Badge>
-                <Badge bg="dark" className="manual-meta-badge">License: {meta?.license || "MIT"}</Badge>
+                <Badge className="manual-meta-badge manual-meta-badge--accent">Latest: v{meta?.version}</Badge>
+                <Badge className="manual-meta-badge">Runtime Deps: {meta?.runtimeDependencies ?? 0}</Badge>
+                <Badge className="manual-meta-badge">Node {meta?.nodeRequirement || ">=20"}</Badge>
+                <Badge className="manual-meta-badge">License: {meta?.license || "MIT"}</Badge>
                 <span className="manual-source-note">
                   <FiClock className="me-1" /> {meta?.sourceLabel}
                 </span>
@@ -274,7 +273,7 @@ export function GoSeekManualPage() {
                     <FiCode className="me-1" />
                     {expandAll ? "Hide All Examples" : "Show All Examples"}
                   </button>
-                  <Badge bg="success" pill>{filteredParams.length} / {liveData?.parameters?.length || 0}</Badge>
+                  <Badge className="manual-count-badge" pill>{filteredParams.length} / {liveData?.parameters?.length || 0}</Badge>
                 </div>
               </div>
 

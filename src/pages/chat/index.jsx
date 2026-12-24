@@ -734,36 +734,6 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
 
   return (
     <div className={`chat-workspace ${embedded ? "is-embedded" : ""}`}>
-      {canUseAdminChat && canUseClientChat && !embedded && (
-        <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-          <div className="btn-group btn-group-sm" role="group" aria-label="Chat role view">
-            <button
-              type="button"
-              className={`btn ${chatViewMode === "admin" ? "btn-primary" : "btn-outline-primary"}`}
-              onClick={() => {
-                setChatViewMode("admin");
-                setActiveThread(null);
-                setMessages([]);
-              }}
-            >
-              Admin Inbox (All Users)
-            </button>
-            <button
-              type="button"
-              className={`btn ${chatViewMode === "client" ? "btn-primary" : "btn-outline-primary"}`}
-              onClick={() => {
-                setChatViewMode("client");
-                setActiveThread(null);
-                setMessages([]);
-              }}
-            >
-              Client Direct Chat
-            </button>
-          </div>
-          <span className="small text-muted">Dual view available (Admin &amp; User)</span>
-        </div>
-      )}
-
       {banner.show && (
         <Alert
           variant={banner.variant}
@@ -1056,21 +1026,32 @@ export const EncryptedChatPanel = ({ initialParticipantEmail = "", embedded = fa
 };
 
 export const ChatPage = () => {
+  const [isAuthenticated, setIsAuthenticated] = useState(() => authService.getSession().isAuthenticated);
+
+  useEffect(() => {
+    const unsubscribe = authService.subscribe((next) => {
+      setIsAuthenticated(Boolean(next?.isAuthenticated));
+    });
+    return unsubscribe;
+  }, []);
+
   return (
     <HelmetProvider>
-      <Container className="py-5 mt-5" style={{ maxWidth: "1180px" }}>
+      <Container className={`chat-page-container pb-4 ${isAuthenticated ? "is-authed" : "is-guest"}`} style={{ maxWidth: "1180px" }}>
         <Helmet>
           <title>{`Chat | ${meta.title}`}</title>
         </Helmet>
-        <div className="mb-4">
-          <div className="chat-enc-pill mb-2">
-            <FiMessageCircle size={12} /> DIRECT MESSAGING
+        {isAuthenticated && (
+          <div className="chat-page-topbar">
+            <div className="chat-enc-pill mb-1">
+              <FiMessageCircle size={12} /> CHAT
+            </div>
+            <h1 className="h3 fw-bold mb-0">Chat</h1>
+            <p className="text-muted small mb-0">
+              Communicate directly with Srikanth.
+            </p>
           </div>
-          <h1 className="h2 fw-bold mb-1">Direct Chat</h1>
-          <p className="text-muted small mb-0">
-            Communicate directly with Srikanth.
-          </p>
-        </div>
+        )}
         <EncryptedChatPanel />
       </Container>
     </HelmetProvider>

@@ -1,84 +1,49 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Particles, ParticlesProvider } from "@tsparticles/react";
-import { loadSlim } from "@tsparticles/slim";
-import Snowfall from "react-snowfall";
+import React, { useEffect, useState } from "react";
 import "./style.css";
 
-// Stable module-level initializer required by @tsparticles/react v4 ParticlesProvider
-const initParticlesEngine = async (engine) => {
-  await loadSlim(engine);
-};
+const SKY_PIECES = [
+  { id: "k1", top: "10%", left: "6%", size: 58, rotate: -16, delay: "0s", duration: "19s", variant: "kite" },
+  { id: "p1", top: "18%", right: "8%", size: 52, rotate: -8, delay: "-3s", duration: "22s", variant: "plane" },
+  { id: "p2", top: "48%", left: "3%", size: 42, rotate: 14, delay: "-8s", duration: "24s", variant: "plane" },
+  { id: "k2", top: "62%", right: "6%", size: 64, rotate: 14, delay: "-5s", duration: "21s", variant: "kite" },
+  { id: "p3", top: "78%", left: "14%", size: 46, rotate: -18, delay: "-11s", duration: "26s", variant: "plane" },
+  { id: "k3", top: "36%", right: "18%", size: 44, rotate: -12, delay: "-6s", duration: "23s", variant: "kite" },
+];
 
-const DARK_PARTICLES_OPTIONS = {
-  fullScreen: { enable: false },
-  fpsLimit: 60,
-  detectRetina: true,
-  background: {
-    color: { value: "transparent" },
-  },
-  interactivity: {
-    detectsOn: "window",
-    events: {
-      onHover: {
-        enable: true,
-        mode: "grab",
-      },
-      resize: { enable: true },
-    },
-    modes: {
-      grab: {
-        distance: 150,
-        links: {
-          opacity: 0.35,
-          color: "#38bdf8",
-        },
-      },
-    },
-  },
-  particles: {
-    number: {
-      value: 58,
-      density: {
-        enable: true,
-        width: 1280,
-        height: 800,
-      },
-    },
-    color: {
-      value: ["#38bdf8", "#818cf8", "#e2e8f0"],
-    },
-    shape: {
-      type: "circle",
-    },
-    opacity: {
-      value: { min: 0.18, max: 0.65 },
-      animation: {
-        enable: true,
-        speed: 0.6,
-        sync: false,
-      },
-    },
-    size: {
-      value: { min: 1, max: 2.8 },
-    },
-    links: {
-      enable: true,
-      distance: 135,
-      color: "#38bdf8",
-      opacity: 0.14,
-      width: 1,
-    },
-    move: {
-      enable: true,
-      speed: 0.65,
-      direction: "none",
-      random: true,
-      straight: false,
-      outModes: {
-        default: "out",
-      },
-    },
-  },
+const PaperShape = ({ variant, size }) => {
+  if (variant === "kite") {
+    return (
+      <svg width={size} height={size * 1.35} viewBox="0 0 64 88" fill="none" aria-hidden="true">
+        {/* Kite diamond body */}
+        <polygon points="32,4 54,28 32,52 10,28" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+        {/* Folded shading on right half */}
+        <polygon points="32,4 54,28 32,28" fill="currentColor" fillOpacity="0.18" />
+        <polygon points="32,28 54,28 32,52" fill="currentColor" fillOpacity="0.08" />
+        {/* Cross spars */}
+        <line x1="32" y1="4" x2="32" y2="52" stroke="currentColor" strokeWidth="1" strokeOpacity="0.65" />
+        <line x1="10" y1="28" x2="54" y2="28" stroke="currentColor" strokeWidth="1" strokeOpacity="0.65" />
+        {/* Flowing tail string */}
+        <path d="M32 52 C24 62 40 70 30 84" stroke="currentColor" strokeWidth="1.1" strokeOpacity="0.6" strokeLinecap="round" />
+        {/* Small paper bows on tail */}
+        <polygon points="24,62 29,65 24,68" fill="currentColor" fillOpacity="0.45" />
+        <polygon points="34,62 29,65 34,68" fill="currentColor" fillOpacity="0.45" />
+        <polygon points="30,72 35,75 30,78" fill="currentColor" fillOpacity="0.4" />
+        <polygon points="40,72 35,75 40,78" fill="currentColor" fillOpacity="0.4" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      {/* Upper wing */}
+      <polygon points="4,32 60,10 26,38" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      {/* Center crease keel */}
+      <polygon points="26,38 60,10 34,50 30,42" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
+      {/* Lower wing */}
+      <polygon points="34,50 60,10 46,44" fill="currentColor" fillOpacity="0.12" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      {/* Subtle dashed flight trail */}
+      <path d="M2 38 Q -8 44 -16 50" stroke="currentColor" strokeWidth="0.9" strokeOpacity="0.35" strokeDasharray="3 3" />
+    </svg>
+  );
 };
 
 const readActiveTheme = () => {
@@ -87,51 +52,6 @@ const readActiveTheme = () => {
     document.documentElement.getAttribute("data-theme") ||
     localStorage.getItem("theme") ||
     "dark"
-  );
-};
-
-const DarkConstellation = () => {
-  const options = useMemo(() => DARK_PARTICLES_OPTIONS, []);
-  const reduced =
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-
-  if (reduced) return null;
-
-  return (
-    <div className="theme-effect-layer theme-effect-dark" aria-hidden="true">
-      <ParticlesProvider init={initParticlesEngine}>
-        <Particles id="dark-theme-particles" className="dark-particles-canvas" options={options} />
-      </ParticlesProvider>
-    </div>
-  );
-};
-
-const LightSnowfall = () => {
-  const reduced =
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-
-  if (reduced) return null;
-
-  return (
-    <div className="theme-effect-layer theme-effect-light" aria-hidden="true">
-      <Snowfall
-        color="#93c5fd"
-        snowflakeCount={95}
-        radius={[1.4, 4.2]}
-        speed={[0.6, 2.0]}
-        wind={[-0.4, 1.2]}
-        style={{
-          position: "fixed",
-          width: "100vw",
-          height: "100vh",
-          inset: 0,
-          pointerEvents: "none",
-          zIndex: 3,
-        }}
-      />
-    </div>
   );
 };
 
@@ -162,13 +82,33 @@ export const ThemeEffects = () => {
     };
   }, []);
 
+  const reduced =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
   return (
     <>
-      {/* Subtle theme-matched atmospheric backdrop vignette */}
       <div className={`theme-atmosphere theme-atmosphere-${theme}`} aria-hidden="true" />
-
-      {theme === "dark" && <DarkConstellation />}
-      {theme === "light" && <LightSnowfall />}
+      {!reduced && (
+        <div className={`theme-effect-layer paper-sky-layer paper-sky-${theme}`} aria-hidden="true">
+          {SKY_PIECES.map((piece) => (
+            <span
+              key={piece.id}
+              className={`paper-sky-piece paper-sky-piece--${piece.variant}`}
+              style={{
+                top: piece.top,
+                left: piece.left,
+                right: piece.right,
+                "--piece-rotate": `${piece.rotate}deg`,
+                animationDelay: piece.delay,
+                animationDuration: piece.duration,
+              }}
+            >
+              <PaperShape variant={piece.variant} size={piece.size} />
+            </span>
+          ))}
+        </div>
+      )}
     </>
   );
 };

@@ -3,19 +3,21 @@
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  transition: background 0.5s ease, opacity 0.5s ease;
+  transition: background 0.45s ease, opacity 0.45s ease;
 }
 
+/* Midnight Folded Paper — soft ambient ink-wash glow over crease grid */
 .theme-atmosphere-dark {
   background:
-    radial-gradient(circle at 18% 15%, rgba(56, 189, 248, 0.1), transparent 44%),
-    radial-gradient(circle at 82% 78%, rgba(129, 140, 248, 0.09), transparent 46%);
+    radial-gradient(circle at 12% 14%, rgba(226, 109, 78, 0.08), transparent 40%),
+    radial-gradient(circle at 86% 80%, rgba(243, 239, 230, 0.05), transparent 42%);
 }
 
+/* Warm Washi Paper — sunlit cream paper wash over crease grid */
 .theme-atmosphere-light {
   background:
-    radial-gradient(circle at 50% 0%, rgba(186, 230, 253, 0.34), transparent 52%),
-    radial-gradient(circle at 88% 85%, rgba(14, 165, 233, 0.08), transparent 45%);
+    radial-gradient(circle at 16% 12%, rgba(194, 65, 45, 0.06), transparent 40%),
+    radial-gradient(circle at 84% 82%, rgba(30, 32, 40, 0.04), transparent 44%);
 }
 
 .theme-effect-layer {
@@ -23,24 +25,56 @@
   inset: 0;
   pointer-events: none;
   overflow: hidden;
+  z-index: 0;
 }
 
-.theme-effect-dark {
-  z-index: 1;
+.paper-sky-dark {
+  color: #e26d4e;
+  opacity: 0.36;
 }
 
-.dark-particles-canvas {
+.paper-sky-light {
+  color: #c2412d;
+  opacity: 0.3;
+}
+
+.paper-sky-piece {
   position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
+  display: inline-flex;
+  transform: rotate(var(--piece-rotate, 0deg));
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform;
 }
 
-.dark-particles-canvas canvas {
-  pointer-events: none !important;
+.paper-sky-piece--kite {
+  animation-name: kiteSway;
 }
 
-.theme-effect-light {
-  z-index: 3;
+.paper-sky-piece--plane {
+  animation-name: planeGlide;
+}
+
+@keyframes kiteSway {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(var(--piece-rotate, 0deg));
+  }
+  50% {
+    transform: translate3d(12px, -18px, 0) rotate(calc(var(--piece-rotate, 0deg) + 8deg));
+  }
+}
+
+@keyframes planeGlide {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(var(--piece-rotate, 0deg));
+  }
+  50% {
+    transform: translate3d(20px, -14px, 0) rotate(calc(var(--piece-rotate, 0deg) - 5deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper-sky-piece {
+    animation: none !important;
+  }
 }

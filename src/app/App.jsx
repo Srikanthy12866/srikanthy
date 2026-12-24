@@ -10,6 +10,7 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import LegalFooter from "../components/LegalFooter/LegalFooter";
 import PortfolioChatbot from "../components/PortfolioChatbot/PortfolioChatbot";
 import { startMicroserviceKeepAlive } from "../utils/healthCheck";
+import { authService } from "../utils/authService";
 import "./App.css";
 
 const BASE_NAME = import.meta.env.BASE_URL;
@@ -32,6 +33,14 @@ export default function App() {
     const stored = localStorage.getItem("theme");
     return stored && CURSOR_COLORS[stored] ? stored : "dark";
   });
+  const [isAdmin, setIsAdmin] = useState(() => authService.getSession().isAdmin);
+
+  useEffect(() => {
+    const unsubscribe = authService.subscribe((next) => {
+      setIsAdmin(Boolean(next?.isAdmin));
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     // Handle hash route redirection safely (e.g. #/products -> /products)
@@ -73,7 +82,7 @@ export default function App() {
             </main>
             <LegalFooter />
           </ScrollToTop>
-          <PortfolioChatbot />
+          {!isAdmin && <PortfolioChatbot />}
           <AnimatedCursor color={cursorColor} outerAlpha={0.18} outerSize={26} outerScale={1.6} />
         </Router>
       </ErrorBoundary>
