@@ -148,7 +148,7 @@ const products = [
         title: "go-seek (npm Package)",
         tagline: "Zero-Dependency Cross-Platform OS, Hardware & Network Diagnostics for Node.js, Electron & Browsers",
         category: "Open-Source npm Packages",
-        badge: "npm • v0.1.4 • MIT",
+        badge: "npm • v1.0.0 • MIT",
         status: "Published",
         img: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80",
         description: "A zero-dependency, dual-target npm library (npm install go-seek) providing cross-platform operating-system, hardware inventory, live metrics monitoring, opt-in elevated snapshots, and full network/DNS/connectivity diagnostics for Node.js, Electron main/utility processes, and browsers.",
@@ -174,10 +174,10 @@ const products = [
         manualRoute: "/products/go-seek-manual",
         manualDownloadPath: "Go-Seek-User-Manual.md",
         stats: {
-            version: "v0.1.4 (MIT)",
+            version: "v1.0.0 (black-cat)",
             runtime: "Node >=20 / Browser",
             dependencies: "0 Runtime Deps",
-            testing: "Vitest (54 tests)",
+            testing: "Vitest Suite",
         },
     },
 ];

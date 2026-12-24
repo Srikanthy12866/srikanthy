@@ -322,9 +322,19 @@ export function GoSeekManualPage() {
                             className={`manual-data-row ${isOpen ? "expanded" : ""}`}
                             onClick={() => toggleRow(rowKey)}
                           >
-                            <td className="manual-mono manual-method-cell">{item.name}</td>
+                            <td className="manual-mono manual-method-cell">
+                              <div>{item.name}</div>
+                              {item.parameters && item.parameters !== "None" && (
+                                <div className="manual-param-sub">Params: {item.parameters}</div>
+                              )}
+                            </td>
                             <td><span className="manual-cat-tag">{item.category}</span></td>
-                            <td className="manual-desc-cell">{item.description || "Returns structured telemetry data."}</td>
+                            <td className="manual-desc-cell">
+                              <div>{item.description || "Returns structured telemetry data."}</div>
+                              {item.returns && (
+                                <div className="manual-return-sub">Returns: <code>{item.returns}</code></div>
+                              )}
+                            </td>
                             <td>
                               <span
                                 className={`manual-compat-pill compat-${item.browserLevel || "no"}`}

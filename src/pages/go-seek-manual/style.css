@@ -189,6 +189,29 @@
   font-weight: 700;
   white-space: nowrap;
 }
+
+.manual-param-sub {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: #9ca3af;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.manual-return-sub {
+  margin-top: 5px;
+  font-size: 0.74rem;
+  color: #9ca3af;
+}
+
+.manual-return-sub code {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.12);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+}
 .manual-cat-tag {
   display: inline-block;
   padding: 2px 8px;
