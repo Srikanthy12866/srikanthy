@@ -298,12 +298,12 @@ export function GoSeekManualPage() {
                 <table className="manual-param-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "20%" }}>Method / Parameter</th>
-                      <th style={{ width: "16%" }}>Section / Category</th>
-                      <th style={{ width: "28%" }}>How It Works</th>
-                      <th style={{ width: "14%" }}>Browser Compatible</th>
-                      <th style={{ width: "12%" }}>OS Support</th>
-                      <th style={{ width: "10%", textAlign: "right" }}>Example</th>
+                      <th style={{ width: "18%" }}>Method / Parameter</th>
+                      <th style={{ width: "17%" }}>Section</th>
+                      <th style={{ width: "31%" }}>How It Works</th>
+                      <th style={{ width: "11%" }}>Browser</th>
+                      <th style={{ width: "14%" }}>OS Support</th>
+                      <th style={{ width: "9%", textAlign: "right" }}>Example</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -320,11 +320,14 @@ export function GoSeekManualPage() {
                             <td><span className="manual-cat-tag">{item.category}</span></td>
                             <td className="manual-desc-cell">{item.description || "Returns structured telemetry data."}</td>
                             <td>
-                              <span className={`manual-compat-pill compat-${item.browserLevel || "no"}`}>
-                                {item.browserCompatible || "No (Node / Electron)"}
+                              <span
+                                className={`manual-compat-pill compat-${item.browserLevel || "no"}`}
+                                title={item.browserCompatible || "No (Node / Electron only)"}
+                              >
+                                {item.browserShort || item.browserCompatible || "✕ No"}
                               </span>
                             </td>
-                            <td className="manual-os-cell">{item.osSupport || "Windows · Linux · macOS"}</td>
+                            <td className="manual-os-cell">{item.osSupport || "Win · Linux · macOS"}</td>
                             <td style={{ textAlign: "right" }}>
                               <button
                                 type="button"

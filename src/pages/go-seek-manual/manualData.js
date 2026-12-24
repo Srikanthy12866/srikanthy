@@ -13,7 +13,7 @@ export const GO_SEEK_SOURCES = {
   rawBaseUrl: "https://raw.githubusercontent.com/Srikanthy12866/npm-go-seek/main",
 };
 
-const CACHE_KEY = "goseek.npm.live.v1";
+const CACHE_KEY = "goseek.npm.live.v2";
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 async function fetchTextSafe(url, timeoutMs = 8000) {
@@ -71,6 +71,7 @@ export function inferCompatibility(rawName, category = "") {
   if (browserOnlyFns.has(fnName) || cat.includes("browser")) {
     return {
       browserCompatible: "Yes",
+      browserShort: "✓ Yes",
       browserLevel: "yes",
       osSupport: "All Browsers",
     };
@@ -79,16 +80,18 @@ export function inferCompatibility(rawName, category = "") {
   if (dualRuntimeFns.has(fnName)) {
     const isErrorUtil = fnName.includes("Error");
     return {
-      browserCompatible: isErrorUtil ? "Yes" : "Partial (via go-seek/browser)",
+      browserCompatible: isErrorUtil ? "Yes (All Runtimes)" : "Partial (via go-seek/browser)",
+      browserShort: isErrorUtil ? "✓ Yes" : "◐ Partial",
       browserLevel: isErrorUtil ? "yes" : "partial",
-      osSupport: "Windows · Linux · macOS · Browser",
+      osSupport: "Win · Linux · macOS · Web",
     };
   }
 
   return {
-    browserCompatible: "No (Node / Electron)",
+    browserCompatible: "No (Node / Electron only)",
+    browserShort: "✕ No",
     browserLevel: "no",
-    osSupport: "Windows · Linux · macOS",
+    osSupport: "Win · Linux · macOS",
   };
 }
 
@@ -199,6 +202,7 @@ export function parseParametersFromMarkdown(markdown = "") {
       description: String(description || "").replace(/`/g, "").replace(/\*\*/g, "").trim(),
       example: buildMethodExample(cleaned, category),
       browserCompatible: compat.browserCompatible,
+      browserShort: compat.browserShort,
       browserLevel: compat.browserLevel,
       osSupport: compat.osSupport,
     });
