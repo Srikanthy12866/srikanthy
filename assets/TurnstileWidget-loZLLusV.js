@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-CbXtAM7H.js";import{f as t,l as n}from"./vendor-bootstrap-CMTf1v3D.js";var r=e(t(),1);n();function i({onVerify:e,onExpire:t,resetKey:n=0,theme:i=`auto`,className:a=``}){return(0,r.useRef)(null),(0,r.useRef)(null),(0,r.useEffect)(()=>{},[n,i]),null}export{i as t};
