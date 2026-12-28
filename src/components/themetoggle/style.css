@@ -5,20 +5,22 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
+    height: 42px;
     padding: 6px 14px;
-    border-radius: 20px;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--paper-shadow-sm);
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 600;
     text-transform: capitalize;
-    transition: all 0.25s ease;
+    transition: all 0.2s ease;
     backdrop-filter: blur(8px);
 }
 
 .theme-toggle-btn:hover {
     border-color: var(--accent-color);
-    box-shadow: 0 0 12px var(--accent-glow);
-    transform: translateY(-1px);
+    box-shadow: var(--paper-shadow);
+    transform: translate(-1px, -1px);
 }
 
 .theme-icon-wrap {

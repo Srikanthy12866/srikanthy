@@ -11,28 +11,28 @@
     border: 1px solid var(--dock-border);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    border-radius: 40px;
-    padding: 10px 8px;
+    border-radius: var(--radius-md);
+    padding: 8px 6px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
+    gap: 6px;
+    box-shadow: var(--paper-shadow);
     transition: all 0.3s ease;
 }
 
 .dock-nav-item {
     background: transparent;
-    border: none;
+    border: 1px solid transparent;
     color: var(--text-color-2);
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
+    width: 42px;
+    height: 42px;
+    border-radius: var(--radius-sm);
     display: flex;
     align-items: center;
     justify-content: center;
     position: relative;
     cursor: pointer;
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .dock-icon-wrapper {
@@ -76,15 +76,15 @@
     border: 1px solid var(--card-border);
     color: var(--text-color);
     padding: 5px 12px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     font-size: 0.8rem;
     font-weight: 600;
     white-space: nowrap;
     opacity: 0;
     pointer-events: none;
     transition: all 0.2s ease;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
-    font-family: 'Raleway', sans-serif;
+    box-shadow: var(--paper-shadow-sm);
+    font-family: var(--font-sans);
 }
 
 .dock-nav-item:hover .dock-tooltip {
@@ -132,11 +132,11 @@
     border: 1px solid var(--dock-border, rgba(255, 255, 255, 0.15));
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    border-radius: 30px;
-    padding: 6px 10px;
+    border-radius: var(--radius-md);
+    padding: 6px 8px;
     display: flex;
-    gap: 8px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    gap: 6px;
+    box-shadow: var(--paper-shadow);
     animation: fadeInLeftFlyout 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     z-index: 1001;
 }
@@ -155,7 +155,8 @@
 .social-sub-btn {
     width: 36px;
     height: 36px;
-    border-radius: 50%;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
     display: flex;
     align-items: center;
     justify-content: center;

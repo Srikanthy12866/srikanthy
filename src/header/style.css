@@ -35,8 +35,8 @@
     height: 46px;
     font-weight: bold;
     z-index: 1000;
-    border-radius: 24px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--paper-shadow-sm);
     display: inline-flex;
     align-items: center;
     transition: all 0.25s ease;
@@ -45,7 +45,8 @@
 .nav_ac:hover {
     color: var(--accent-color);
     border-color: var(--accent-color);
-    box-shadow: 0 4px 20px var(--accent-glow);
+    box-shadow: var(--paper-shadow);
+    transform: translate(-1px, -1px);
 }
 
 .header-admin-pill {
@@ -54,7 +55,7 @@
     gap: 7px;
     height: 42px;
     padding: 0 15px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--card-border);
     background: var(--card-bg);
     backdrop-filter: blur(12px);
@@ -63,7 +64,7 @@
     font-size: 0.84rem;
     font-weight: 600;
     text-decoration: none;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    box-shadow: var(--paper-shadow-sm);
     transition: all 0.2s ease;
     z-index: 1000;
 }

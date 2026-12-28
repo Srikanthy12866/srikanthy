@@ -368,28 +368,29 @@
 .timeline-card {
     background: var(--card-bg);
     border: 1px solid var(--card-border);
-    border-radius: 16px;
+    border-radius: var(--radius-md);
     padding: 28px;
     position: relative;
-    backdrop-filter: blur(12px);
-    transition: all 0.3s ease;
+    box-shadow: var(--paper-shadow-sm);
+    transition: all 0.25s ease;
 }
 
 .timeline-card:hover {
     border-color: var(--accent-color);
-    box-shadow: 0 10px 30px var(--accent-glow);
+    box-shadow: var(--paper-shadow);
 }
 
 .timeline-marker {
     position: absolute;
-    left: -37px;
+    left: -36px;
     top: 32px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-xs);
+    transform: rotate(45deg);
     background: var(--accent-color);
-    border: 3px solid var(--bg-color);
-    box-shadow: 0 0 10px var(--accent-color);
+    border: 2px solid var(--bg-color);
+    box-shadow: var(--paper-shadow-sm);
 }
 
 .job-title {
