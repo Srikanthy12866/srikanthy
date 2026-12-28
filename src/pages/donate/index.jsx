@@ -20,6 +20,7 @@ import { authService } from "../../utils/authService";
 import { validateEmail, validateName, validateMessageBody } from "../../utils/validation";
 import { fetchWithTimeout, safeParseJson, extractApiErrorMessage } from "../../utils/httpClient";
 import { TurnstileWidget } from "../../components/TurnstileWidget";
+import { FormField, ActionButton } from "../../components/ui";
 import "./style.css";
 
 const PRESET_AMOUNTS = [1, 50, 100, 500, 1000];
@@ -636,10 +637,9 @@ export const DonatePage = () => {
 
                   <Row className="g-3">
                     <Col sm={6}>
-                      <label className="form-label small fw-semibold">Your Name *</label>
-                      <input
+                      <FormField
+                        label="Your Name"
                         type="text"
-                        className="form-control"
                         placeholder="Full name"
                         maxLength={120}
                         value={donorName}
@@ -648,10 +648,9 @@ export const DonatePage = () => {
                       />
                     </Col>
                     <Col sm={6}>
-                      <label className="form-label small fw-semibold">Email for Receipt *</label>
-                      <input
+                      <FormField
+                        label="Email for Receipt"
                         type="email"
-                        className="form-control"
                         placeholder="you@example.com"
                         maxLength={190}
                         value={donorEmail}
@@ -661,37 +660,34 @@ export const DonatePage = () => {
                     </Col>
                   </Row>
 
-                  <div>
-                    <label className="form-label small fw-semibold">Support Note (Optional)</label>
-                    <textarea
-                      className="form-control"
-                      rows={2}
-                      maxLength={400}
-                      placeholder="Mention Go Seeker or a feature you'd like prioritized..."
-                      value={message}
-                      onChange={(e) => setMessage(e.target.value)}
-                    />
-                  </div>
+                  <FormField
+                    as="textarea"
+                    label="Support Note (Optional)"
+                    rows={2}
+                    maxLength={400}
+                    placeholder="Mention Go Seeker or a feature you'd like prioritized..."
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                  />
 
                   <TurnstileWidget onVerify={setTurnstileToken} resetKey={turnstileResetKey} />
 
-                  <Button type="submit" variant="primary" className="py-2 fw-semibold" disabled={creatingIntent}>
-                    {creatingIntent ? (
-                      <>
-                        <Spinner animation="border" size="sm" className="me-2" />
-                        {paymentMode === "phonepe" && config?.phonePeConfigured
-                          ? "Redirecting to PhonePe Checkout…"
-                          : "Generating Secure UPI QR…"}
-                      </>
-                    ) : (
-                      <>
-                        {paymentMode === "phonepe" && config?.phonePeConfigured
-                          ? "Pay Securely via PhonePe (UPI / Cards)"
-                          : "Generate Direct UPI QR"}{" "}
-                        <FiArrowRight className="ms-2" />
-                      </>
-                    )}
-                  </Button>
+                  <ActionButton
+                    type="submit"
+                    variant="primary"
+                    className="py-2 fw-semibold"
+                    loading={creatingIntent}
+                    loadingText={
+                      paymentMode === "phonepe" && config?.phonePeConfigured
+                        ? "Redirecting to PhonePe Checkout…"
+                        : "Generating Secure UPI QR…"
+                    }
+                  >
+                    {paymentMode === "phonepe" && config?.phonePeConfigured
+                      ? "Pay Securely via PhonePe (UPI / Cards)"
+                      : "Generate Direct UPI QR"}{" "}
+                    <FiArrowRight className="ms-2" />
+                  </ActionButton>
 
                   <div className="small text-muted text-center">
                     By proceeding, you agree to our <Link to="/terms">Terms &amp; Conditions</Link>,{" "}

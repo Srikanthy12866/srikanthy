@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import "./style.css";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import Typewriter from "typewriter-effect";
@@ -24,6 +25,7 @@ import {
   FiDatabase,
   FiServer,
   FiBox,
+  FiArrowUpRight,
 } from "react-icons/fi";
 import { triggerResumeDownload } from "../../utils/getResume";
 import { SideNav } from "../../components/SideNav/SideNav";
@@ -66,9 +68,9 @@ export const Home = () => {
           <Container>
             <Row className="align-items-center hero-row py-4 py-lg-5">
               <Col lg="6" className="order-2 order-lg-1 hero-content-col">
-                <div className="specialty-badge mb-3">
-                  <FiCpu className="spin-slow text-primary me-2" />
-                  <span>DISTRIBUTED SYSTEMS &amp; SPRING BOOT ARCHITECT</span>
+                <div className="hero-role-line mb-3">
+                  <span className="hero-role-rule" aria-hidden="true" />
+                  <span>Distributed Systems &amp; Spring Boot Architect</span>
                 </div>
 
                 <h1 className="hero-name">{introdata.title}</h1>
@@ -92,36 +94,53 @@ export const Home = () => {
 
                 <p className="hero-description mb-4">{introdata.description}</p>
 
-                {/* Quick CTA Actions */}
-                <div className="hero-cta-group d-flex flex-wrap gap-3">
+                {/* Primary & Secondary CTA Actions */}
+                <div className="hero-cta-group d-flex flex-wrap gap-3 mb-4">
                   <button
                     type="button"
-                    className="btn btn-primary custom-btn px-4 py-2"
+                    className="btn btn-primary custom-btn custom-btn--primary px-4"
                     disabled={downloadingResume}
                     onClick={handleResumeDownload}
                   >
                     {downloadingResume ? (
                       <Spinner animation="border" size="sm" className="me-2" />
                     ) : (
-                      <FiDownload className="me-2" />
+                      <FiDownload className="me-2" aria-hidden="true" />
                     )}
                     <span>{downloadingResume ? "Downloading Resume…" : "Download Resume"}</span>
                   </button>
+                  <Link to="/products" className="btn custom-btn custom-btn--secondary px-4">
+                    <span>Explore Products</span>
+                    <FiArrowUpRight className="ms-2" aria-hidden="true" />
+                  </Link>
                 </div>
+
+                {/* Compact Engineering Spec Strip */}
+                {Array.isArray(introdata.highlights) && introdata.highlights.length > 0 && (
+                  <dl className="hero-spec-grid mb-0">
+                    {introdata.highlights.map((item) => (
+                      <div key={item.label} className="hero-spec-item">
+                        <dt className="hero-spec-label">{item.label}</dt>
+                        <dd className="hero-spec-val mb-0">{item.val}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
               </Col>
 
-              {/* Srikanth's Image with Modern Frame */}
+              {/* Srikanth's Image with Folded Paper Frame */}
               <Col lg="6" className="order-1 order-lg-2 text-center hero-image-col mb-4 mb-lg-0">
                 <div className="hero-photo-frame">
                   <div
                     className="hero-avatar"
+                    role="img"
+                    aria-label="Portrait of Yepalagunta Srikanth"
                     style={{ backgroundImage: `url(${blackAndWhiteImage})` }}
                   >
-                    {/* Corner Reticles */}
-                    <div className="reticle top-left"></div>
-                    <div className="reticle top-right"></div>
-                    <div className="reticle bottom-left"></div>
-                    <div className="reticle bottom-right"></div>
+                    <div className="reticle top-left" aria-hidden="true"></div>
+                    <div className="reticle top-right" aria-hidden="true"></div>
+                    <div className="reticle bottom-left" aria-hidden="true"></div>
+                    <div className="reticle bottom-right" aria-hidden="true"></div>
                   </div>
                 </div>
               </Col>

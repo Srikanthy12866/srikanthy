@@ -14,9 +14,6 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
-          if (id.includes('@tsparticles') || id.includes('react-snowfall') || id.includes('falling-leaves')) {
-            return 'vendor-effects';
-          }
           if (id.includes('react-icons')) {
             return 'vendor-icons';
           }

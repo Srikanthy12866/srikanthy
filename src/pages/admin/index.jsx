@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { Container, Row, Col, Alert, Button, Badge, Spinner, Modal } from "react-bootstrap";
+import { FormField, Dropdown } from "../../components/ui";
 import {
   FiShield,
   FiLock,
@@ -1735,38 +1736,35 @@ export const AdminDashboard = () => {
 
             <div className="row g-2 mb-4">
               <div className="col-md-3">
-                <select
-                  className="form-select form-select-sm"
+                <Dropdown
+                  size="sm"
+                  placeholderOption="All Sources"
                   value={filterSource}
                   onChange={(e) => setFilterSource(e.target.value)}
-                >
-                  <option value="">All Sources</option>
-                  <option value="Go-Seek">Go-Seek</option>
-                  <option value="Portfolio">Portfolio</option>
-                  <option value="Srikanthy-Portfolio">Srikanthy-Portfolio</option>
-                  <option value="go-seek-backend">go-seek-backend</option>
-                  <option value="auth-service">auth-service</option>
-                  <option value="email-service">email-service</option>
-                  <option value="Atonomous-Agent">Atonomous-Agent</option>
-                </select>
+                  options={[
+                    "Go-Seek",
+                    "Portfolio",
+                    "Srikanthy-Portfolio",
+                    "go-seek-backend",
+                    "auth-service",
+                    "email-service",
+                    "Atonomous-Agent",
+                  ]}
+                />
               </div>
               <div className="col-md-3">
-                <select
-                  className="form-select form-select-sm"
+                <Dropdown
+                  size="sm"
+                  placeholderOption="All Statuses"
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
-                >
-                  <option value="">All Statuses</option>
-                  <option value="OPEN">OPEN</option>
-                  <option value="IN_PROGRESS">IN_PROGRESS</option>
-                  <option value="RESOLVED">RESOLVED</option>
-                  <option value="CLOSED">CLOSED</option>
-                </select>
+                  options={["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]}
+                />
               </div>
               <div className="col-md-4">
-                <input
+                <FormField
                   type="search"
-                  className="form-control form-control-sm"
+                  inputClassName="form-control form-control-sm"
                   placeholder="Search ticket code, title, or reporter email…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -1980,26 +1978,25 @@ export const AdminDashboard = () => {
                 </div>
 
                 {/* User Scope floating-label select */}
-                <div className="users-scope-wrapper mb-3">
-                  <label htmlFor="admin-user-scope" className="users-scope-label">
-                    User Scope
-                  </label>
-                  <select
-                    id="admin-user-scope"
-                    className="users-scope-select"
-                    value={userScope}
-                    onChange={(e) => {
-                      setUserScope(e.target.value);
-                      setUserPage(1);
-                    }}
-                  >
-                    <option value="ALL">ALL USERS</option>
-                    <option value="ADMIN">ADMINISTRATORS</option>
-                    <option value="USER">NORMAL USERS</option>
-                    <option value="ONLINE">ONLINE NOW</option>
-                    <option value="OFFLINE">OFFLINE</option>
-                  </select>
-                </div>
+                <Dropdown
+                  id="admin-user-scope"
+                  className="users-scope-wrapper mb-3"
+                  label="User Scope"
+                  labelClassName="users-scope-label"
+                  selectClassName="users-scope-select"
+                  value={userScope}
+                  onChange={(e) => {
+                    setUserScope(e.target.value);
+                    setUserPage(1);
+                  }}
+                  options={[
+                    { value: "ALL", label: "ALL USERS" },
+                    { value: "ADMIN", label: "ADMINISTRATORS" },
+                    { value: "USER", label: "NORMAL USERS" },
+                    { value: "ONLINE", label: "ONLINE NOW" },
+                    { value: "OFFLINE", label: "OFFLINE" },
+                  ]}
+                />
 
                 {/* Search + FILTERS + DENSITY + EXPORT Toolbar */}
                 <div className="users-grid-toolbar mb-3">
@@ -2066,35 +2063,37 @@ export const AdminDashboard = () => {
                     <div className="d-flex flex-wrap align-items-center gap-3">
                       <div className="d-flex align-items-center gap-2">
                         <span className="small text-muted fw-semibold">Role:</span>
-                        <select
-                          className="form-select form-select-sm"
+                        <Dropdown
+                          size="sm"
                           style={{ width: "auto" }}
                           value={userRoleFilter}
                           onChange={(e) => {
                             setUserRoleFilter(e.target.value);
                             setUserPage(1);
                           }}
-                        >
-                          <option value="ALL">All Roles</option>
-                          <option value="ADMIN">Admin</option>
-                          <option value="USER">User</option>
-                        </select>
+                          options={[
+                            { value: "ALL", label: "All Roles" },
+                            { value: "ADMIN", label: "Admin" },
+                            { value: "USER", label: "User" },
+                          ]}
+                        />
                       </div>
                       <div className="d-flex align-items-center gap-2">
                         <span className="small text-muted fw-semibold">Presence:</span>
-                        <select
-                          className="form-select form-select-sm"
+                        <Dropdown
+                          size="sm"
                           style={{ width: "auto" }}
                           value={userStatusFilter}
                           onChange={(e) => {
                             setUserStatusFilter(e.target.value);
                             setUserPage(1);
                           }}
-                        >
-                          <option value="ALL">All Statuses</option>
-                          <option value="ONLINE">Online</option>
-                          <option value="OFFLINE">Offline</option>
-                        </select>
+                          options={[
+                            { value: "ALL", label: "All Statuses" },
+                            { value: "ONLINE", label: "Online" },
+                            { value: "OFFLINE", label: "Offline" },
+                          ]}
+                        />
                       </div>
                       {(userRoleFilter !== "ALL" || userStatusFilter !== "ALL" || userScope !== "ALL" || userSearchQuery) && (
                         <Button

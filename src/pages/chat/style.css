@@ -7,8 +7,9 @@
 }
 
 .wa-page.is-authed {
-  padding: 12px 16px 0;
+  padding: 12px 16px env(safe-area-inset-bottom, 0px);
   height: calc(100vh - 54px);
+  height: calc(100dvh - 54px);
   display: flex;
   flex-direction: column;
 }
@@ -17,6 +18,7 @@
   body.has-auth-sidebar .wa-page.is-authed {
     padding: 0 12px 0 0;
     height: calc(100vh - 56px);
+    height: calc(100dvh - 56px);
   }
 }
 

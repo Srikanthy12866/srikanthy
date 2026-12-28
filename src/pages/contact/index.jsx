@@ -19,6 +19,7 @@ import { pingMicroservices } from "../../utils/healthCheck";
 import { HighlightedTickets } from "../../components/HighlightedTickets/HighlightedTickets";
 import { TurnstileWidget } from "../../components/TurnstileWidget";
 import { PasswordField } from "../../components/PasswordField";
+import { FormField, Dropdown, ActionButton } from "../../components/ui";
 import { Container, Row, Col, Alert, Modal, Button, Spinner } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import {
@@ -1450,24 +1451,24 @@ ${proposalCheck.value}
                 <form onSubmit={handleCollabSubmit} className="contact__form">
                   <Row>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Organization / Entity Name *</label>
-                      <input
-                        className="form-control rounded-2"
+                      <FormField
+                        label="Organization / Entity Name"
+                        labelClassName="form-label small text-muted"
+                        inputClassName="form-control rounded-2"
                         placeholder="Company, Startup, or Lab"
                         value={collabData.organization}
-                        type="text"
                         maxLength={120}
                         required
                         onChange={(e) => setCollabData({ ...collabData, organization: e.target.value })}
                       />
                     </Col>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Collaborator Name *</label>
-                      <input
-                        className="form-control rounded-2"
+                      <FormField
+                        label="Collaborator Name"
+                        labelClassName="form-label small text-muted"
+                        inputClassName="form-control rounded-2"
                         placeholder="Lead / Representative Name"
                         value={collabData.name}
-                        type="text"
                         maxLength={100}
                         required
                         onChange={(e) => setCollabData({ ...collabData, name: e.target.value })}
@@ -1477,9 +1478,10 @@ ${proposalCheck.value}
 
                   <Row>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Corporate / Work Email *</label>
-                      <input
-                        className="form-control rounded-2"
+                      <FormField
+                        label="Corporate / Work Email"
+                        labelClassName="form-label small text-muted"
+                        inputClassName="form-control rounded-2"
                         placeholder="representative@organization.com"
                         type="email"
                         maxLength={254}
@@ -1489,69 +1491,83 @@ ${proposalCheck.value}
                       />
                     </Col>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Collaboration Model *</label>
-                      <select
-                        className="form-control rounded-2"
+                      <Dropdown
+                        label="Collaboration Model"
+                        labelClassName="form-label small text-muted"
+                        selectClassName="form-control rounded-2"
+                        required
                         value={collabData.collabType}
                         onChange={(e) => setCollabData({ ...collabData, collabType: e.target.value })}
-                      >
-                        <option value="Enterprise Architecture Consulting">Enterprise Architecture Consulting</option>
-                        <option value="Commercial Licensing / Partnership">Commercial Software Licensing / Partnership</option>
-                        <option value="Custom Hardware Telemetry Development">Custom Hardware Telemetry Driver Development</option>
-                        <option value="System Integration & Cloud Migration">System Integration &amp; Cloud Migration</option>
-                        <option value="Open-Source Advisory & Sponsorship">Open-Source Advisory &amp; Sponsorship</option>
-                      </select>
+                        options={[
+                          "Enterprise Architecture Consulting",
+                          { value: "Commercial Licensing / Partnership", label: "Commercial Software Licensing / Partnership" },
+                          { value: "Custom Hardware Telemetry Development", label: "Custom Hardware Telemetry Driver Development" },
+                          "System Integration & Cloud Migration",
+                          "Open-Source Advisory & Sponsorship",
+                        ]}
+                      />
                     </Col>
                   </Row>
 
                   <Row>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Projected Timeline</label>
-                      <select
-                        className="form-control rounded-2"
+                      <Dropdown
+                        label="Projected Timeline"
+                        labelClassName="form-label small text-muted"
+                        selectClassName="form-control rounded-2"
                         value={collabData.timeline}
                         onChange={(e) => setCollabData({ ...collabData, timeline: e.target.value })}
-                      >
-                        <option value="Immediate (< 1 Month)">Immediate (&lt; 1 Month)</option>
-                        <option value="1-3 Months">1-3 Months</option>
-                        <option value="3-6 Months">3-6 Months</option>
-                        <option value="Long-term Strategic (> 6 Months)">Long-term Strategic (&gt; 6 Months)</option>
-                        <option value="Flexible Roadmap">Flexible Roadmap</option>
-                      </select>
+                        options={[
+                          "Immediate (< 1 Month)",
+                          "1-3 Months",
+                          "3-6 Months",
+                          "Long-term Strategic (> 6 Months)",
+                          "Flexible Roadmap",
+                        ]}
+                      />
                     </Col>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Budget / Scope Model</label>
-                      <select
-                        className="form-control rounded-2"
+                      <Dropdown
+                        label="Budget / Scope Model"
+                        labelClassName="form-label small text-muted"
+                        selectClassName="form-control rounded-2"
                         value={collabData.budgetScope}
                         onChange={(e) => setCollabData({ ...collabData, budgetScope: e.target.value })}
-                      >
-                        <option value="Tier 1: < $5,000 (Advisory / Small Project)">Tier 1: &lt; $5,000 (Advisory / Small)</option>
-                        <option value="Tier 2: $5,000 - $20,000 (Core Module)">Tier 2: $5,000 - $20,000 (Core Module)</option>
-                        <option value="Tier 3: $20,000+ (Full Enterprise Solution)">Tier 3: $20,000+ (Full Enterprise Solution)</option>
-                        <option value="Equity / Revenue-Share Model">Equity / Revenue-Share Model</option>
-                        <option value="Flexible / To Discuss">Flexible / To Discuss</option>
-                      </select>
+                        options={[
+                          { value: "Tier 1: < $5,000 (Advisory / Small Project)", label: "Tier 1: < $5,000 (Advisory / Small)" },
+                          "Tier 2: $5,000 - $20,000 (Core Module)",
+                          "Tier 3: $20,000+ (Full Enterprise Solution)",
+                          "Equity / Revenue-Share Model",
+                          "Flexible / To Discuss",
+                        ]}
+                      />
                     </Col>
                   </Row>
 
-                  <div className="form-group mb-4">
-                    <label className="form-label small text-muted">Proposal Scope, Objectives &amp; Technical Requirements *</label>
-                    <textarea
-                      className="form-control rounded-2"
-                      placeholder="Outline the collaboration goals, architecture requirements, technology stack, and desired outcomes..."
-                      rows="5"
-                      maxLength={4000}
-                      value={collabData.proposal}
-                      onChange={(e) => setCollabData({ ...collabData, proposal: e.target.value })}
-                      required
-                    ></textarea>
-                  </div>
+                  <FormField
+                    as="textarea"
+                    className="form-group mb-4"
+                    label="Proposal Scope, Objectives & Technical Requirements"
+                    labelClassName="form-label small text-muted"
+                    inputClassName="form-control rounded-2"
+                    placeholder="Outline the collaboration goals, architecture requirements, technology stack, and desired outcomes..."
+                    rows={5}
+                    maxLength={4000}
+                    value={collabData.proposal}
+                    onChange={(e) => setCollabData({ ...collabData, proposal: e.target.value })}
+                    required
+                  />
 
-                  <button className="btn btn-primary px-4 py-2 d-inline-flex align-items-center gap-2" type="submit" disabled={loading}>
-                    {loading ? <Spinner animation="border" size="sm" /> : <FiBriefcase />}
-                    <span>{loading ? "Submitting Proposal…" : "Submit Collaboration Proposal"}</span>
-                  </button>
+                  <ActionButton
+                    type="submit"
+                    variant="primary"
+                    className="px-4 py-2 d-inline-flex align-items-center"
+                    loading={loading}
+                    loadingText="Submitting Proposal…"
+                    icon={<FiBriefcase />}
+                  >
+                    Submit Collaboration Proposal
+                  </ActionButton>
                 </form>
               </div>
             )}
@@ -1572,66 +1588,70 @@ ${proposalCheck.value}
                 <form onSubmit={handleTicketSubmit} className="contact__form">
                   <Row>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Application Source *</label>
-                      <select
-                        className="form-control rounded-2"
+                      <Dropdown
+                        label="Application Source"
+                        labelClassName="form-label small text-muted"
+                        selectClassName="form-control rounded-2"
                         value={ticketData.appSource}
                         onChange={(e) => setTicketData({ ...ticketData, appSource: e.target.value })}
                         required
-                      >
-                        <option value="Go-Seek">Go-Seek Application</option>
-                        <option value="Portfolio">Portfolio Website (srikanthy)</option>
-                        <option value="go-seek-backend">Go-Seek Backend API</option>
-                        <option value="auth-service">Auth Service</option>
-                        <option value="email-service">Email Service</option>
-                        <option value="Atonomous-Agent">Autonomous AI Agent</option>
-                      </select>
+                        options={[
+                          { value: "Go-Seek", label: "Go-Seek Application" },
+                          { value: "Portfolio", label: "Portfolio Website (srikanthy)" },
+                          { value: "go-seek-backend", label: "Go-Seek Backend API" },
+                          { value: "auth-service", label: "Auth Service" },
+                          { value: "email-service", label: "Email Service" },
+                          { value: "Atonomous-Agent", label: "Autonomous AI Agent" },
+                        ]}
+                      />
                     </Col>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Priority / Severity *</label>
-                      <select
-                        className="form-control rounded-2"
+                      <Dropdown
+                        label="Priority / Severity"
+                        labelClassName="form-label small text-muted"
+                        selectClassName="form-control rounded-2"
                         value={ticketData.priority}
                         onChange={(e) => setTicketData({ ...ticketData, priority: e.target.value })}
                         required
-                      >
-                        <option value="LOW">Low - Visual / Minor glitch</option>
-                        <option value="MEDIUM">Medium - Functional bug</option>
-                        <option value="HIGH">High - Broken feature</option>
-                        <option value="CRITICAL">Critical - Crash / Blocker</option>
-                      </select>
+                        options={[
+                          { value: "LOW", label: "Low - Visual / Minor glitch" },
+                          { value: "MEDIUM", label: "Medium - Functional bug" },
+                          { value: "HIGH", label: "High - Broken feature" },
+                          { value: "CRITICAL", label: "Critical - Crash / Blocker" },
+                        ]}
+                      />
                     </Col>
                   </Row>
 
-                  <div className="form-group mb-3">
-                    <label className="form-label small text-muted">Issue Title / Summary *</label>
-                    <input
-                      className="form-control rounded-2"
-                      placeholder="e.g. High CPU utilization reporting mismatch"
-                      type="text"
-                      maxLength={180}
-                      value={ticketData.title}
-                      required
-                      onChange={(e) => setTicketData({ ...ticketData, title: e.target.value })}
-                    />
-                  </div>
+                  <FormField
+                    className="form-group mb-3"
+                    label="Issue Title / Summary"
+                    labelClassName="form-label small text-muted"
+                    inputClassName="form-control rounded-2"
+                    placeholder="e.g. High CPU utilization reporting mismatch"
+                    maxLength={180}
+                    value={ticketData.title}
+                    required
+                    onChange={(e) => setTicketData({ ...ticketData, title: e.target.value })}
+                  />
 
                   <Row>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Your Name</label>
-                      <input
-                        className="form-control rounded-2"
+                      <FormField
+                        label="Your Name"
+                        labelClassName="form-label small text-muted"
+                        inputClassName="form-control rounded-2"
                         placeholder="Reporter Name"
-                        type="text"
                         maxLength={100}
                         value={ticketData.userName}
                         onChange={(e) => setTicketData({ ...ticketData, userName: e.target.value })}
                       />
                     </Col>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Reporter Email *</label>
-                      <input
-                        className="form-control rounded-2"
+                      <FormField
+                        label="Reporter Email"
+                        labelClassName="form-label small text-muted"
+                        inputClassName="form-control rounded-2"
                         placeholder="email@example.com"
                         type="email"
                         maxLength={254}
@@ -1642,23 +1662,30 @@ ${proposalCheck.value}
                     </Col>
                   </Row>
 
-                  <div className="form-group mb-4">
-                    <label className="form-label small text-muted">Issue Details &amp; Steps to Reproduce *</label>
-                    <textarea
-                      className="form-control rounded-2"
-                      placeholder="Describe what occurred, your device or OS, and expected behavior..."
-                      rows="4"
-                      maxLength={4000}
-                      value={ticketData.description}
-                      onChange={(e) => setTicketData({ ...ticketData, description: e.target.value })}
-                      required
-                    ></textarea>
-                  </div>
+                  <FormField
+                    as="textarea"
+                    className="form-group mb-4"
+                    label="Issue Details & Steps to Reproduce"
+                    labelClassName="form-label small text-muted"
+                    inputClassName="form-control rounded-2"
+                    placeholder="Describe what occurred, your device or OS, and expected behavior..."
+                    rows={4}
+                    maxLength={4000}
+                    value={ticketData.description}
+                    onChange={(e) => setTicketData({ ...ticketData, description: e.target.value })}
+                    required
+                  />
 
-                  <button className="btn btn-warning px-4 py-2 d-inline-flex align-items-center gap-2 fw-semibold" type="submit" disabled={loading}>
-                    {loading ? <Spinner animation="border" size="sm" /> : <FiLifeBuoy />}
-                    <span>{loading ? "Submitting Ticket…" : "Submit Issue Ticket"}</span>
-                  </button>
+                  <ActionButton
+                    type="submit"
+                    variant="warning"
+                    className="px-4 py-2 d-inline-flex align-items-center fw-semibold"
+                    loading={loading}
+                    loadingText="Submitting Ticket…"
+                    icon={<FiLifeBuoy />}
+                  >
+                    Submit Issue Ticket
+                  </ActionButton>
                 </form>
               </div>
             )}
@@ -1788,36 +1815,29 @@ ${proposalCheck.value}
 
                       <div className="row g-2 align-items-center">
                         <div className="col-sm-4">
-                          <select
-                            className="form-select form-select-sm"
+                          <Dropdown
+                            size="sm"
+                            placeholderOption="All Sources"
                             value={filterSource}
                             onChange={(e) => setFilterSource(e.target.value)}
                             aria-label="Filter by application source"
-                          >
-                            <option value="">All Sources</option>
-                            <option value="Go-Seek">Go-Seek</option>
-                            <option value="Portfolio">Portfolio</option>
-                          </select>
+                            options={["Go-Seek", "Portfolio"]}
+                          />
                         </div>
                         <div className="col-sm-4">
-                          <select
-                            className="form-select form-select-sm"
+                          <Dropdown
+                            size="sm"
+                            placeholderOption="All Statuses"
                             value={filterStatus}
                             onChange={(e) => setFilterStatus(e.target.value)}
                             aria-label="Filter by ticket status"
-                          >
-                            <option value="">All Statuses</option>
-                            <option value="OPEN">OPEN</option>
-                            <option value="IN_PROGRESS">IN_PROGRESS</option>
-                            <option value="RESOLVED">RESOLVED</option>
-                            <option value="CLOSED">CLOSED</option>
-                          </select>
+                            options={["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]}
+                          />
                         </div>
                         {isAdmin && viewScope === "all" && (
                           <div className="col-sm-4">
-                            <input
-                              type="text"
-                              className="form-control form-control-sm"
+                            <FormField
+                              inputClassName="form-control form-control-sm"
                               placeholder="Search email, code, or title…"
                               value={searchQuery}
                               onChange={(e) => setSearchQuery(e.target.value)}
@@ -2024,11 +2044,11 @@ ${proposalCheck.value}
                 <form onSubmit={handleGrievanceSubmit} className="contact__form">
                   <Row>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Your Name *</label>
-                      <input
-                        className="form-control rounded-2"
+                      <FormField
+                        label="Your Name"
+                        labelClassName="form-label small text-muted"
+                        inputClassName="form-control rounded-2"
                         placeholder="Your full name"
-                        type="text"
                         maxLength={100}
                         value={grievanceData.name}
                         required
@@ -2036,9 +2056,10 @@ ${proposalCheck.value}
                       />
                     </Col>
                     <Col md="6" className="form-group mb-3">
-                      <label className="form-label small text-muted">Your Email *</label>
-                      <input
-                        className="form-control rounded-2"
+                      <FormField
+                        label="Your Email"
+                        labelClassName="form-label small text-muted"
+                        inputClassName="form-control rounded-2"
                         placeholder="you@example.com"
                         type="email"
                         maxLength={254}
@@ -2052,25 +2073,28 @@ ${proposalCheck.value}
 
                   <Row>
                     <Col md="5" className="form-group mb-3">
-                      <label className="form-label small text-muted">Grievance Category *</label>
-                      <select
-                        className="form-control rounded-2"
+                      <Dropdown
+                        label="Grievance Category"
+                        labelClassName="form-label small text-muted"
+                        selectClassName="form-control rounded-2"
+                        required
                         value={grievanceData.category}
                         onChange={(e) => setGrievanceData({ ...grievanceData, category: e.target.value })}
-                      >
-                        <option value="Service / Product">Service / Product</option>
-                        <option value="Account / Access">Account / Access</option>
-                        <option value="Privacy / Data">Privacy / Data</option>
-                        <option value="Commercial / Billing">Commercial / Billing</option>
-                        <option value="Other">Other</option>
-                      </select>
+                        options={[
+                          "Service / Product",
+                          "Account / Access",
+                          "Privacy / Data",
+                          "Commercial / Billing",
+                          "Other",
+                        ]}
+                      />
                     </Col>
                     <Col md="7" className="form-group mb-3">
-                      <label className="form-label small text-muted">Subject *</label>
-                      <input
-                        className="form-control rounded-2"
+                      <FormField
+                        label="Subject"
+                        labelClassName="form-label small text-muted"
+                        inputClassName="form-control rounded-2"
                         placeholder="Brief summary of your grievance"
-                        type="text"
                         maxLength={180}
                         value={grievanceData.subject}
                         required
@@ -2079,27 +2103,30 @@ ${proposalCheck.value}
                     </Col>
                   </Row>
 
-                  <div className="form-group mb-4">
-                    <label className="form-label small text-muted">Detailed Description *</label>
-                    <textarea
-                      className="form-control rounded-2"
-                      placeholder="Describe your grievance clearly so the administrator can resolve it..."
-                      rows="5"
-                      maxLength={4000}
-                      value={grievanceData.description}
-                      required
-                      onChange={(e) => setGrievanceData({ ...grievanceData, description: e.target.value })}
-                    />
-                  </div>
+                  <FormField
+                    as="textarea"
+                    className="form-group mb-4"
+                    label="Detailed Description"
+                    labelClassName="form-label small text-muted"
+                    inputClassName="form-control rounded-2"
+                    placeholder="Describe your grievance clearly so the administrator can resolve it..."
+                    rows={5}
+                    maxLength={4000}
+                    value={grievanceData.description}
+                    required
+                    onChange={(e) => setGrievanceData({ ...grievanceData, description: e.target.value })}
+                  />
 
-                  <button
-                    className="btn btn-danger px-4 py-2 d-inline-flex align-items-center gap-2"
+                  <ActionButton
                     type="submit"
-                    disabled={loading}
+                    variant="danger"
+                    className="px-4 py-2 d-inline-flex align-items-center"
+                    loading={loading}
+                    loadingText="Submitting Grievance…"
+                    icon={<FiFileText />}
                   >
-                    {loading ? <Spinner animation="border" size="sm" /> : <FiFileText />}
-                    <span>{loading ? "Submitting Grievance…" : "Submit Grievance"}</span>
-                  </button>
+                    Submit Grievance
+                  </ActionButton>
                 </form>
 
                 {isAuthenticated && (

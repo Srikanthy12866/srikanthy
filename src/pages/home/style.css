@@ -6,13 +6,15 @@
     position: relative;
     width: 100%;
     min-height: 100vh;
-    padding-left: 80px;
-    padding-right: 80px;
+    min-height: 100dvh;
+    padding-left: clamp(16px, 5vw, 80px);
+    padding-right: clamp(16px, 5vw, 80px);
     transition: all 0.3s ease;
 }
 
 .hero-row {
     min-height: calc(100vh - 60px);
+    min-height: calc(100dvh - 60px);
 }
 
 @media (max-width: 991px) {
@@ -54,6 +56,26 @@
     .hero-cta-group {
         justify-content: center;
     }
+
+    .hero-role-line {
+        justify-content: center;
+    }
+
+    .hero-spec-grid {
+        margin-left: auto;
+        margin-right: auto;
+        text-align: left;
+    }
+
+    .hero-photo-frame::before {
+        inset: 8px -8px -8px 8px;
+    }
+}
+
+@media (max-width: 575px) {
+    .hero-spec-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* ==========================================================================
@@ -63,107 +85,138 @@
 .hero-section {
     position: relative;
     min-height: calc(100vh - 60px);
+    min-height: calc(100dvh - 60px);
     display: flex;
     align-items: center;
     background: radial-gradient(circle at 75% 30%, var(--accent-glow) 0%, transparent 60%);
 }
 
-.specialty-badge {
+.hero-role-line {
     display: inline-flex;
     align-items: center;
-    background: var(--badge-bg);
-    border: 1px solid var(--accent-glow);
+    gap: 12px;
     color: var(--accent-color);
-    padding: 6px 14px;
-    border-radius: 20px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
+    font-size: 0.92rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
 }
 
-.spin-slow {
-    animation: spin 8s linear infinite;
-}
-
-@keyframes spin {
-    100% { transform: rotate(360deg); }
+.hero-role-rule {
+    display: inline-block;
+    width: 32px;
+    height: 2px;
+    background: var(--accent-color);
 }
 
 .hero-name {
-    font-size: clamp(2.5rem, 5.5vw, 4.2rem);
-    font-weight: 800;
-    line-height: 1.1;
-    margin-bottom: 12px;
-    letter-spacing: -1px;
+    font-size: clamp(2.5rem, 5.5vw, 4.35rem);
+    font-weight: 700;
+    line-height: 1.08;
+    margin-bottom: 14px;
+    letter-spacing: -0.02em;
 }
 
 .typewriter-hero {
-    font-size: clamp(1.2rem, 2.5vw, 1.8rem);
+    font-size: clamp(1.15rem, 2.2vw, 1.55rem);
     font-weight: 600;
     color: var(--accent-color);
-    min-height: 2.5rem;
+    min-height: 2.3rem;
 }
 
 .hero-description {
-    font-size: 1.05rem;
-    line-height: 1.7;
+    font-size: 1.04rem;
+    line-height: 1.72;
     color: var(--text-color-2);
-    max-width: 580px;
-    margin-bottom: 24px;
+    max-width: 62ch;
+    margin-bottom: 26px;
 }
 
-.hero-metrics-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
+.hero-spec-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--card-border);
+    max-width: 560px;
 }
 
-.metric-chip {
-    background: var(--card-bg);
-    border: 1px solid var(--card-border);
-    padding: 6px 14px;
-    border-radius: 8px;
-    font-size: 0.82rem;
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
-    backdrop-filter: blur(8px);
+.hero-spec-item {
+    min-width: 0;
 }
 
-.metric-label {
+.hero-spec-label {
+    font-size: 0.76rem;
+    font-weight: 600;
     color: var(--text-color-2);
+    margin-bottom: 2px;
 }
 
-.metric-val {
-    font-weight: 700;
+.hero-spec-val {
+    font-size: 0.9rem;
+    font-weight: 600;
     color: var(--text-color);
+    line-height: 1.4;
 }
 
-/* Custom Buttons */
+/* Tactile Origami Paper Buttons */
 .custom-btn {
-    border-radius: 10px;
+    min-height: 44px;
+    border-radius: 4px;
     font-weight: 600;
     padding: 10px 22px;
-    font-size: 0.95rem;
-    transition: all 0.25s ease;
+    font-size: 0.94rem;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, color 0.18s ease;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    box-shadow: var(--paper-shadow-sm);
+}
+
+.custom-btn--primary {
+    background: var(--accent-color);
+    border: 1px solid var(--accent-color);
+    color: var(--accent-contrast);
+}
+
+.custom-btn--secondary {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
 }
 
 .custom-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px var(--accent-glow);
+    transform: translate(-1px, -2px);
+    box-shadow: var(--paper-shadow);
 }
 
-/* Hero Avatar / Image Frame */
+.custom-btn--secondary:hover {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+.custom-btn:active {
+    transform: translate(1px, 1px);
+    box-shadow: none;
+}
+
+/* Hero Avatar / Folded Paper Portrait Frame */
 .hero-photo-frame {
     position: relative;
     display: inline-block;
-    max-width: 440px;
+    max-width: 430px;
     width: 100%;
     margin: 0 auto;
+}
+
+.hero-photo-frame::before {
+    content: "";
+    position: absolute;
+    inset: 12px -12px -12px 12px;
+    border: 1px solid var(--border-color);
+    background: var(--primary-color);
+    border-radius: var(--radius-md, 4px);
+    z-index: 0;
+    pointer-events: none;
 }
 
 .hero-avatar {
@@ -172,17 +225,17 @@
     background-size: cover;
     background-position: center top;
     border-radius: var(--radius-md, 4px);
-    border: 2px solid var(--card-border);
+    border: 1px solid var(--border-color);
     box-shadow: var(--paper-shadow);
     position: relative;
+    z-index: 1;
     overflow: hidden;
-    transition: all 0.4s ease;
+    transition: transform 0.25s ease, border-color 0.25s ease;
 }
 
 .hero-avatar:hover {
     border-color: var(--accent-color);
-    box-shadow: 0 20px 60px var(--accent-glow);
-    transform: scale(1.02);
+    transform: translate(-2px, -2px);
 }
 
 /* Cyber Corner Reticles */

@@ -622,3 +622,41 @@
 .manual-spinner {
   color: var(--accent-color) !important;
 }
+
+.manual-table-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767px) {
+  .manual-hero-card,
+  .manual-section-card {
+    padding: 16px;
+  }
+
+  .manual-table-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .manual-search-box,
+  .manual-cat-select,
+  .manual-install-compact {
+    width: 100%;
+  }
+
+  .manual-category-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+  }
+
+  .manual-pill-btn {
+    flex-shrink: 0;
+  }
+
+  .manual-param-table {
+    min-width: 760px;
+  }
+}

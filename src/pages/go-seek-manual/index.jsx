@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
-import { Container, Badge, Button, Form, Spinner } from "react-bootstrap";
+import { Container, Badge, Button, Spinner } from "react-bootstrap";
+import { SearchInput, Dropdown } from "../../components/ui";
 import {
   FiDownload,
   FiSearch,
@@ -240,31 +241,27 @@ export function GoSeekManualPage() {
             {/* Main Table-Driven API Reference with Per-Category Filters & Examples */}
             <section className="manual-section-card">
               <div className="manual-table-toolbar">
-                <div className="manual-search-box">
-                  <FiSearch className="manual-search-icon" />
-                  <Form.Control
-                    type="search"
-                    className="manual-search-input ps-5"
-                    placeholder="Filter methods, parameters, categories, or code examples…"
-                    aria-label="Search go-seek methods and parameters"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </div>
+                <SearchInput
+                  className="manual-search-box"
+                  inputClassName="form-control manual-search-input ps-5"
+                  iconClassName="manual-search-icon"
+                  placeholder="Filter methods, parameters, categories, or code examples…"
+                  ariaLabel="Search go-seek methods and parameters"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
                 <div className="d-flex align-items-center gap-2 flex-wrap">
-                  <Form.Select
+                  <Dropdown
                     size="sm"
-                    className="manual-cat-select"
+                    selectClassName="form-select manual-cat-select"
                     aria-label="Filter by category"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                  >
-                    {categoryCounts.map(([cat, count]) => (
-                      <option key={cat} value={cat}>
-                        {cat} ({count})
-                      </option>
-                    ))}
-                  </Form.Select>
+                    options={categoryCounts.map(([cat, count]) => ({
+                      value: cat,
+                      label: `${cat} (${count})`,
+                    }))}
+                  />
                   <button
                     type="button"
                     className={`manual-pill-btn ${expandAll ? "active" : ""}`}
