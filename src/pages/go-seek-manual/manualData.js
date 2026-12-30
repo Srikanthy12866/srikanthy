@@ -1,9 +1,9 @@
 /**
- * Live package metadata fetcher, verified v1.0.0 API catalog, and Markdown scraper
+ * Live package metadata fetcher, verified v1.1.0 API catalog, and Markdown scraper
  * for the `go-seek` npm package.
  *
  * - Baseline API signatures, parameters, return types, Browser (FE) compatibility,
- *   and OS Support (Node.js) are verified directly against `go-seek` v1.0.0
+ *   and OS Support (Node.js) are verified directly against `go-seek` v1.1.0
  *   (`types/index.d.ts`, `types/browser.d.ts`, `src/index.js`, `src/adapters/browser.js`).
  * - Live syncs with the npm registry and GitHub (`package.json`, `docs/API.md`,
  *   `docs/USER_MANUAL.md`, `README.md`, `CHANGELOG.md`) to surface latest versions,
@@ -18,7 +18,7 @@ export const GO_SEEK_SOURCES = {
   rawBaseUrl: "https://raw.githubusercontent.com/Srikanthy12866/npm-go-seek/main",
 };
 
-const CACHE_KEY = "goseek.npm.live.v5";
+const CACHE_KEY = "goseek.npm.live.v6";
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 const FE_YES = {
@@ -43,7 +43,7 @@ const OS_ALL = "Win · Linux · macOS";
 const OS_BROWSER_ONLY = "N/A (Browser FE)";
 
 /**
- * Verified canonical API & parameter catalog for `go-seek` v1.0.0 (`black-cat`).
+ * Verified canonical API & parameter catalog for `go-seek` v1.1.0 (`black-cat`).
  * Cross-checked against `types/index.d.ts`, `types/browser.d.ts`, `src/index.js`,
  * `src/core/GoSeek.js`, and `src/adapters/browser.js`.
  */
@@ -305,7 +305,7 @@ export const VERIFIED_GO_SEEK_APIS = [
     category: "Network & DNS",
     parameters: "hostname: string, { types?: readonly string[] }",
     returns: "Promise<DnsRecordsResult>",
-    description: "Queries DNS resource records (A, AAAA, MX, TXT, CNAME, NS, SOA, SRV, CAA, etc.) with per-type availability envelopes.",
+    description: "Queries DNS resource records (A, AAAA, MX, TXT, NS, CNAME, SOA, SRV) with per-type availability envelopes.",
     ...FE_BACKEND_ONLY,
     osSupport: OS_ALL,
   },
@@ -399,7 +399,7 @@ export const VERIFIED_GO_SEEK_APIS = [
     category: "Advanced Network",
     parameters: "{ mode?: 'basic' | 'advanced', sections?: readonly string[] }",
     returns: "Promise<AdvancedNetworkInfoResult>",
-    description: "Aggregates gateway, routes, DNS config, Wi-Fi, link speeds, adapters, stats — plus connections, listening ports, and firewall rules in `advanced` mode.",
+    description: "Aggregates gateway, routes, DNS config, Wi-Fi, link speeds, adapters, stats, connections, and listening ports in `basic` mode — plus `firewall` rules in `advanced` mode.",
     ...FE_BACKEND_ONLY,
     osSupport: OS_ALL,
   },
@@ -435,7 +435,7 @@ export const VERIFIED_GO_SEEK_APIS = [
     category: "Advanced Network",
     parameters: "None",
     returns: "Promise<Record<string, unknown>>",
-    description: "Collects active Wi-Fi SSID, signal strength, channel, and link details when available on the host.",
+    description: "Collects active Wi-Fi connection status, interface, SSID, signal strength, and link speed (Mbps) when available on the host.",
     ...FE_BACKEND_ONLY,
     osSupport: OS_ALL,
   },
@@ -538,7 +538,7 @@ export const VERIFIED_GO_SEEK_APIS = [
     category: "Error Handling",
     parameters: "message: string, { code?: string, cause?: unknown }",
     returns: "GoSeekError",
-    description: "Structured error constructor (`PERMISSION_DENIED`, `UNSUPPORTED_PLATFORM`, `ELEVATED_COLLECTION_FAILED`, etc.).",
+    description: "Structured error constructor (`INVALID_INPUT`, `PERMISSION_DENIED`, `UNSUPPORTED_PLATFORM`, `ELEVATED_COLLECTION_FAILED`, `PUBLIC_NETWORK_ERROR`).",
     ...FE_BACKEND_ONLY,
     osSupport: OS_ALL,
   },
@@ -1261,11 +1261,11 @@ console.log(net);
 // Output (each field wrapped in { available, data } or { available: false, error }):
 // {
 //   ipv4:        { available: true,  data: "203.0.113.10" },
-//   ipv6:        { available: false, error: "Skipped (includeIpv6: false)" },
-//   geolocation: { available: true,  data: { city, region, latitude, longitude, ... } },
-//   isp:         { available: true,  data: { name, org, ... } },
-//   asn:         { available: true,  data: { asn, ... } },
-//   country:     { available: true,  data: { code, name, ... } },
+//   ipv6:        { available: false, error: "IPv6 lookup skipped." },
+//   geolocation: { available: true,  data: { ip, city, region, country, countryCode, postal, latitude, longitude, timezone } },
+//   isp:         { available: true,  data: { name, organization, domain } },
+//   asn:         { available: true,  data: { number, organization } },
+//   country:     { available: true,  data: { name, code, continent, continentCode } },
 //   metadata:    { collectedAt: "2026-01-01T00:00:00.000Z" }
 // }`;
   }
@@ -1280,13 +1280,13 @@ console.log(report);
 //   gateway:        { available: true, data: { gateway, interface, metric } },
 //   routes:         { available: true, data: [{ interface, destination, gateway, mask, metric, isDefault }] },
 //   dnsConfig:      { available: true, data: { servers: string[], searchDomains: string[] } },
-//   wifi:           { available: true, data: { ssid, signal, channel, ... } },
-//   linkSpeeds:     { available: true, data: [{ iface, speed, operstate }] },
-//   adapters:       { available: true, data: [{ name, mac, type, status }] },
+//   wifi:           { available: true, data: { connected, interface, ssid, signalStrength, linkSpeedMbps } },
+//   linkSpeeds:     { available: true, data: [{ interface, type, status, linkSpeedMbps }] },
+//   adapters:       { available: true, data: [{ interface, mac, manufacturer, deviceId, driver, linkSpeedMbps }] },
 //   stats:          { available: true, data: [{ iface, rx_bytes, tx_bytes }] },
 //   connections:    { available: true, data: [ /* active sockets */ ] },
-//   listeningPorts: { available: true, data: [ /* bound ports */ ] },
-//   // firewall:    { available: true, data: { ... } }, // included in mode: "advanced"
+//   listeningPorts: { available: true, data: [{ protocol, state, localAddress, localPort, remoteAddress, remotePort }] },
+//   // firewall:    { available: true, data: { backend, raw | globalState & apps | rules } }, // included in mode: "advanced"
 //   metadata: { mode: "basic", runtime: "node", platform: "linux", architecture: "x64", collectedAt: "..." }
 // }`;
   }
@@ -1335,13 +1335,13 @@ console.log(data);
 
 const data = await getWifiInfo();
 console.log(data);
-// Output (OS-dependent fields):
+// Output (OS-dependent; null fields when unavailable/disconnected):
 // {
-//   ssid: "Office-WiFi",         // connected network name
-//   bssid: "aa:bb:cc:dd:ee:ff",  // access point MAC
-//   signal: "-52 dBm",           // signal strength
-//   channel: 36,                 // Wi-Fi channel
-//   frequency: "5180 MHz"        // frequency band
+//   connected: true,             // boolean
+//   interface: "wlan0",          // interface name | null
+//   ssid: "Office-WiFi",         // connected network name | null
+//   signalStrength: 82,          // % (Linux/Windows) or dBm (macOS) | null
+//   linkSpeedMbps: 866           // link speed in Mbps | null
 // }`;
   }
   if (fnName === "getLinkSpeeds") {
@@ -1349,12 +1349,13 @@ console.log(data);
 
 const data = await getLinkSpeeds();
 console.log(data);
-// Output (Array of interface link speeds; OS-dependent):
+// Output (Array of interface link speeds):
 // [
 //   {
-//     iface: "eth0",             // interface name
-//     speed: 1000,               // link speed (e.g. Mbps)
-//     operstate: "up"            // operational state
+//     interface: "eth0",         // interface name
+//     type: "ethernet",          // "ethernet" | "wifi" | "loopback" | "unknown"
+//     status: "up",              // "up" | "down" | "unknown"
+//     linkSpeedMbps: 1000        // link speed in Mbps | null
 //   }
 // ]`;
   }
@@ -1363,13 +1364,15 @@ console.log(data);
 
 const data = await getNetworkAdapters();
 console.log(data);
-// Output (Array of physical/virtual adapters; OS-dependent):
+// Output (Array of physical/virtual adapters; extra driver/status fields vary by OS):
 // [
 //   {
-//     name: "eth0",              // adapter name
+//     interface: "eth0",         // adapter/interface name
 //     mac: "aa:bb:cc:dd:ee:ff",  // hardware MAC address
-//     type: "ethernet",          // adapter type
-//     status: "up"               // operational status
+//     manufacturer: "0x8086",    // vendor ID or provider | null
+//     deviceId: "0x15b7",        // PCI device ID (Linux)
+//     driver: "e1000e",          // kernel/OS driver name | null
+//     linkSpeedMbps: 1000        // link speed in Mbps | null (Linux)
 //   }
 // ]`;
   }
@@ -1395,12 +1398,15 @@ console.log(data);
 
 const data = await getListeningPorts();
 console.log(data);
-// Output (Array of locally bound listening ports; OS-dependent):
+// Output (Array of locally bound listening ports):
 // [
 //   {
-//     protocol: "tcp",           // "tcp" | "udp"
-//     address: "0.0.0.0",        // bound IP address
-//     port: 3000                 // listening port number
+//     protocol: "tcp",           // "tcp" | "udp" | "tcp4" | ...
+//     state: "LISTEN",           // socket state ("LISTEN" / "LISTENING")
+//     localAddress: "0.0.0.0",   // bound IP address
+//     localPort: 3000,           // listening port number | null
+//     remoteAddress: "0.0.0.0",  // remote wildcard/address
+//     remotePort: null           // remote port number | null
 //   }
 // ]`;
   }
@@ -1409,12 +1415,10 @@ console.log(data);
 
 const data = await getFirewallRules();
 console.log(data);
-// Output (best-effort; may require elevated permissions):
-// {
-//   enabled: true,               // firewall status (boolean / unknown)
-//   backend: "ufw",              // "ufw" | "firewalld" | "iptables" | "windows-firewall" | "pf"
-//   rules: [ /* OS-specific rule entries */ ]
-// }`;
+// Output (best-effort; shape varies by OS and may require elevated permissions):
+// Linux:   { backend: "ufw" | "nftables" | "iptables", raw: "..." }
+// macOS:   { backend: "socketfilterfw", globalState: "Firewall is enabled.", apps: "..." }
+// Windows: { backend: "windows-firewall", rules: [{ name, direction, action, profile }] }`;
   }
   if (fnName === "GoSeekError" || fnName === "createGoSeekError" || fnName === "isGoSeekError") {
     return `import { createGoSeekError, isGoSeekError } from "go-seek";
@@ -1424,7 +1428,7 @@ const err = createGoSeekError("Access denied", { code: "PERMISSION_DENIED" });
 // {
 //   name: "GoSeekError",
 //   message: "Access denied",
-//   code: "PERMISSION_DENIED",   // e.g. "PERMISSION_DENIED" | "UNSUPPORTED_PLATFORM" | "ELEVATED_COLLECTION_FAILED"
+//   code: "PERMISSION_DENIED",   // "INVALID_INPUT" | "PERMISSION_DENIED" | "UNSUPPORTED_PLATFORM" | "ELEVATED_COLLECTION_FAILED" | "PUBLIC_NETWORK_ERROR"
 //   cause: undefined             // optional underlying error
 // }
 
@@ -1450,13 +1454,13 @@ goSeek.dispose();`;
 }
 
 /**
- * Merges the verified v1.0.0 catalog with any newly added APIs discovered in live
+ * Merges the verified v1.1.0 catalog with any newly added APIs discovered in live
  * GitHub / npm Markdown docs so the table is always accurate AND auto-updates on new releases.
  */
 export function buildVerifiedParameters(liveMarkdown = "") {
   const items = new Map();
 
-  // 1. Seed with verified canonical APIs from go-seek v1.0.0
+  // 1. Seed with verified canonical APIs from go-seek v1.1.0
   for (const api of VERIFIED_GO_SEEK_APIS) {
     const baseKey = api.name.replace(/\(.*$/, "").trim().toLowerCase();
     items.set(baseKey, {
@@ -1584,7 +1588,7 @@ export function parseChangelogReleases(changelogMd = "") {
 
 /**
  * Fetches live package metadata from npm registry + GitHub (`package.json`, `docs/API.md`,
- * `docs/USER_MANUAL.md`, `README.md`, `CHANGELOG.md`) and merges with the verified v1.0.0 catalog.
+ * `docs/USER_MANUAL.md`, `README.md`, `CHANGELOG.md`) and merges with the verified v1.1.0 catalog.
  */
 export async function fetchLiveGoSeekData({ bypassCache = false } = {}) {
   if (!bypassCache && typeof window !== "undefined") {
@@ -1608,7 +1612,7 @@ export async function fetchLiveGoSeekData({ bypassCache = false } = {}) {
   ]);
 
   const npmVersion = npmMeta?.["dist-tags"]?.latest || "";
-  const ghVersion = ghPkg?.version || "1.0.0";
+  const ghVersion = ghPkg?.version || "1.1.0";
   const useGhAsLatest = !npmVersion || compareSemver(ghVersion, npmVersion) >= 0;
   const latestVersion = useGhAsLatest ? ghVersion : npmVersion;
   const latestPkg = useGhAsLatest ? (ghPkg || {}) : (npmMeta?.versions?.[npmVersion] || {});
@@ -1624,16 +1628,17 @@ export async function fetchLiveGoSeekData({ bypassCache = false } = {}) {
 
   const latestRelease =
     changelogReleases.find((r) => r.version === latestVersion) ||
-    (latestVersion === "1.0.0"
+    (latestVersion === "1.1.0"
       ? {
-          version: "1.0.0",
-          summary: "v1.0.0 (black-cat) — Zero-dependency native OS collectors, full Network/DNS/Connectivity/Firewall diagnostics, opt-in elevated snapshots, and browser adapter.",
+          version: "1.1.0",
+          summary: "v1.1.0 (black-cat) — Minimal devDependencies (tsup/vitest removed), direct pure-ESM src/ exports, and Node.js built-in node:test suite with full cross-OS verification.",
           highlights: [
-            "Zero runtime dependencies — pure Node.js built-ins + native OS interfaces (/proc, /sys, PowerShell/WMI, sysctl)",
+            "Minimal devDependencies: removed tsup and vitest (135 -> 3 lockfile packages); retains typescript and @types/node for strict JSDoc type-checking",
+            "Direct pure-ESM src/ exports (./src/index.js and ./src/adapters/browser.js) with zero runtime dependencies",
+            "Migrated to Node.js built-in node --test runner with 133 passing tests across linux, darwin, win32, freebsd, electron, and browser environments",
             "Full Network & DNS diagnostics (getBasicNetworkInfo, getIpAddresses, lookupDns, getDnsRecords, checkTcp/Port/Http/Https, getAdvancedNetworkInfo)",
             "Opt-in elevated snapshots (getElevatedSnapshot, ELEVATED_SECTIONS, clearElevatedCache)",
-            "Dual-target exports: Node.js/Electron (`go-seek`) + Browser adapter (`go-seek/browser`)",
-            "Bundled TypeScript definitions (`types/index.d.ts`, `types/browser.d.ts`)",
+            "Dual-target exports: Node.js/Electron (`go-seek`) + Browser adapter (`go-seek/browser`) with bundled TypeScript definitions",
           ],
         }
       : changelogReleases[0] || {
@@ -1644,10 +1649,10 @@ export async function fetchLiveGoSeekData({ bypassCache = false } = {}) {
 
   const depCount = Object.keys(latestPkg.dependencies || {}).length;
   const sourceLabel = rawApi || rawManual
-    ? "Verified v1.0.0 + Live GitHub & npm"
+    ? "Verified v1.1.0 + Live GitHub & npm"
     : npmMeta
-      ? "Verified v1.0.0 + Live npm Registry"
-      : "Verified v1.0.0 Offline Catalog";
+      ? "Verified v1.1.0 + Live npm Registry"
+      : "Verified v1.1.0 Offline Catalog";
 
   const data = {
     meta: {
