@@ -1,9 +1,9 @@
 /**
- * Live package metadata fetcher, verified v1.1.0 API catalog, and Markdown scraper
+ * Live package metadata fetcher, verified v1.2.0 API catalog, and Markdown scraper
  * for the `go-seek` npm package.
  *
  * - Baseline API signatures, parameters, return types, Browser (FE) compatibility,
- *   and OS Support (Node.js) are verified directly against `go-seek` v1.1.0
+ *   and OS Support (Node.js) are verified directly against `go-seek` v1.2.0
  *   (`types/index.d.ts`, `types/browser.d.ts`, `src/index.js`, `src/adapters/browser.js`).
  * - Live syncs with the npm registry and GitHub (`package.json`, `docs/API.md`,
  *   `docs/USER_MANUAL.md`, `README.md`, `CHANGELOG.md`) to surface latest versions,
@@ -18,7 +18,7 @@ export const GO_SEEK_SOURCES = {
   rawBaseUrl: "https://raw.githubusercontent.com/Srikanthy12866/npm-go-seek/main",
 };
 
-const CACHE_KEY = "goseek.npm.live.v6";
+const CACHE_KEY = "goseek.npm.live.v7";
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 const FE_YES = {
@@ -43,7 +43,7 @@ const OS_ALL = "Win · Linux · macOS";
 const OS_BROWSER_ONLY = "N/A (Browser FE)";
 
 /**
- * Verified canonical API & parameter catalog for `go-seek` v1.1.0 (`black-cat`).
+ * Verified canonical API & parameter catalog for `go-seek` v1.2.0 (`black-cat`).
  * Cross-checked against `types/index.d.ts`, `types/browser.d.ts`, `src/index.js`,
  * `src/core/GoSeek.js`, and `src/adapters/browser.js`.
  */
@@ -146,7 +146,7 @@ export const VERIFIED_GO_SEEK_APIS = [
     category: "Host Hardware & System",
     parameters: "None",
     returns: "Promise<unknown>",
-    description: "Collects `{ layout, filesystems }` — physical storage devices and mounted filesystem capacities.",
+    description: "Collects `{ layout, filesystems }` — physical storage devices and all local mounted `/dev/` filesystems (Linux `/proc/mounts`, macOS `df -kP`, Windows logical disks).",
     ...FE_BACKEND_ONLY,
     osSupport: OS_ALL,
   },
@@ -186,15 +186,60 @@ export const VERIFIED_GO_SEEK_APIS = [
     ...FE_BACKEND_ONLY,
     osSupport: OS_ALL,
   },
+  {
+    name: "getBatteryInfo()",
+    category: "Host Hardware & System",
+    parameters: "None",
+    returns: "Promise<BatteryInfo>",
+    description: "Collects cross-platform battery and AC power status (charge percent, charging state, cycle count, health percent) via Linux `/sys/class/power_supply`, macOS `pmset`, or Windows `Win32_Battery`.",
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "getEnvironmentInfo()",
+    category: "Host Hardware & System",
+    parameters: "None",
+    returns: "Promise<EnvironmentInfo>",
+    description: "Detects containers (Docker, Kubernetes, Podman, LXC, containerd), WSL 1/2, VM hypervisors, CI providers, privilege elevation, shell, timezone, and locale.",
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "getProcesses()",
+    category: "Host Hardware & System",
+    parameters: "None",
+    returns: "Promise<ProcessEntry[]>",
+    description: "Lists running host processes (`pid`, `ppid`, `cpuPercent`, `memPercent`, `memoryBytes`, `state`, `user`, `name`) on Linux, macOS, and Windows.",
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "getTopProcesses(options?)",
+    category: "Host Hardware & System",
+    parameters: "{ sortBy?: 'cpu' | 'memory', limit?: number }",
+    returns: "Promise<ProcessEntry[]>",
+    description: "Returns top running processes sorted by CPU or memory usage with strict input validation and limit control.",
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
 
   // 3. Snapshots & Elevated Diagnostics
   {
     name: "getSnapshot(options?)",
     category: "Snapshots & Elevated",
-    parameters: "{ sections?: string[] }",
+    parameters: "{ sections?: string[], redact?: boolean | RedactOptions }",
     returns: "Promise<GoSeekSnapshot>",
-    description: "Collects requested sections concurrently, wrapping each in `{ available, data }` or `{ available: false, error }` envelopes (in browser: returns system, cpu, and approximate memory hints).",
+    description: "Collects requested sections concurrently (including optional `software`, `battery`, `environment`, `processes`) with `{ available, data }` envelopes and optional privacy redaction (in browser: returns system, cpu, and memory hints).",
     ...FE_LIMITED,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "redactSnapshot(value, options?)",
+    category: "Snapshots & Elevated",
+    parameters: "value: T, { replacement?, hash?, fields?, redactIps?, redactMacs?, redactSerials?, redactHostnames?, redactUsers? }",
+    returns: "T",
+    description: "Pure-JS deep redaction helper (Node, Electron, and Browser) that masks or deterministically hashes (`hash: true`) IPs, MACs, serials, hostnames, usernames, and custom fields safely.",
+    ...FE_YES,
     osSupport: OS_ALL,
   },
   {
@@ -238,9 +283,9 @@ export const VERIFIED_GO_SEEK_APIS = [
   {
     name: "startMonitoring(options?)",
     category: "Live Metrics & Monitoring",
-    parameters: "{ interval?: number = 2000 (min 500 ms) }",
+    parameters: "{ interval?: number = 2000 (min 500 ms), thresholds?: { cpu?, memory?, temperature? }, alertCooldownMs?: number }",
     returns: "GoSeekMonitor (EventEmitter)",
-    description: "Starts periodic metrics polling and returns a monitor emitting `started`, `metrics`, `error`, and `stopped` events.",
+    description: "Starts periodic metrics polling and returns a monitor emitting `started`, `metrics`, `alert`, `error`, and `stopped` events with optional cooldown-protected threshold alerts.",
     ...FE_BACKEND_ONLY,
     osSupport: OS_ALL,
   },
@@ -256,16 +301,16 @@ export const VERIFIED_GO_SEEK_APIS = [
   {
     name: "createGoSeekMonitor(options?)",
     category: "Live Metrics & Monitoring",
-    parameters: "{ interval?: number = 2000 (min 500 ms) }",
+    parameters: "{ interval?: number = 2000 (min 500 ms), thresholds?: { cpu?, memory?, temperature? }, alertCooldownMs?: number }",
     returns: "GoSeekMonitor (EventEmitter)",
-    description: "Creates a standalone function-based EventEmitter monitor (`start()`, `stop()`, `dispose()`, `running`) for periodic metrics polling.",
+    description: "Creates a standalone function-based EventEmitter monitor (`start()`, `stop()`, `dispose()`, `running`) with optional threshold alerts (`cpu`, `memory`, `temperature`).",
     ...FE_BACKEND_ONLY,
     osSupport: OS_ALL,
   },
   {
     name: "GoSeekMonitor(options?)",
     category: "Live Metrics & Monitoring",
-    parameters: "{ interval?: number = 2000 (min 500 ms) }",
+    parameters: "{ interval?: number = 2000 (min 500 ms), thresholds?: { cpu?, memory?, temperature? }, alertCooldownMs?: number }",
     returns: "GoSeekMonitor (EventEmitter)",
     description: "Factory alias for createGoSeekMonitor() that works both with and without `new`.",
     ...FE_BACKEND_ONLY,
@@ -375,6 +420,24 @@ export const VERIFIED_GO_SEEK_APIS = [
     osSupport: OS_ALL,
   },
   {
+    name: "measureTcpLatency(options)",
+    category: "Connectivity & Public Network",
+    parameters: "{ host: string, port: number, count?: number, timeout?: number, intervalMs?: number }",
+    returns: "Promise<TcpLatencyResult>",
+    description: "Runs repeated TCP probes and computes `minMs`, `maxMs`, `avgMs`, `jitterMs`, `lossPercent`, and per-sample outcomes.",
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "getTlsCertificate(options)",
+    category: "Connectivity & Public Network",
+    parameters: "{ host: string, port?: number, servername?: string, timeout?: number, rejectUnauthorized?: boolean }",
+    returns: "Promise<TlsCertificateResult>",
+    description: "Inspects a remote TLS/SSL peer certificate via `node:tls` (subject, issuer, SANs, validity dates, `daysRemaining`, `expired`, protocol, cipher, fingerprint256).",
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
     name: "getPublicIp(options?)",
     category: "Connectivity & Public Network",
     parameters: "{ family?: 'IPv4' | 'IPv6' | 'both', ipv4Url?, ipv6Url?, timeout? }",
@@ -399,7 +462,7 @@ export const VERIFIED_GO_SEEK_APIS = [
     category: "Advanced Network",
     parameters: "{ mode?: 'basic' | 'advanced', sections?: readonly string[] }",
     returns: "Promise<AdvancedNetworkInfoResult>",
-    description: "Aggregates gateway, routes, DNS config, Wi-Fi, link speeds, adapters, stats, connections, and listening ports in `basic` mode — plus `firewall` rules in `advanced` mode.",
+    description: "Aggregates gateway, routes, DNS config, Wi-Fi, link speeds, adapters, stats, connections, listening ports, `proxy`, and `vpn` in `basic` mode — plus `firewall` rules in `advanced` mode.",
     ...FE_BACKEND_ONLY,
     osSupport: OS_ALL,
   },
@@ -485,6 +548,24 @@ export const VERIFIED_GO_SEEK_APIS = [
     osSupport: OS_ALL,
   },
   {
+    name: "getProxyConfig()",
+    category: "Advanced Network",
+    parameters: "None",
+    returns: "Promise<ProxyConfig>",
+    description: "Reads system/environment HTTP, HTTPS, SOCKS, and `NO_PROXY` configuration (env vars, macOS `scutil --proxy`, Windows registry).",
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "getVpnInterfaces()",
+    category: "Advanced Network",
+    parameters: "None",
+    returns: "Promise<VpnInfo>",
+    description: "Detects active VPN/tunnel interfaces (e.g., `tun`, `tap`, `wg`, `utun`, `ppp`, `tailscale`, `zt`) and their assigned IP addresses.",
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
     name: "BASIC_ADVANCED_NETWORK_SECTIONS",
     category: "Advanced Network",
     parameters: "Readonly constant (string[])",
@@ -509,7 +590,7 @@ export const VERIFIED_GO_SEEK_APIS = [
     category: "Browser Adapter (FE)",
     parameters: "None",
     returns: "BrowserGoSeek",
-    description: "Creates a browser-safe client from `go-seek/browser` exposing `getCapabilities`, `getSnapshot`, `getSystemInfo`, `getCpuInfo`, `getMetrics`, and `dispose` using standard Web APIs.",
+    description: "Creates a browser-safe client from `go-seek/browser` exposing `getCapabilities`, `getSnapshot({ redact })`, `getSystemInfo`, `getCpuInfo`, `getMetrics`, `redactSnapshot`, and `dispose` using standard Web APIs.",
     ...FE_YES,
     osSupport: OS_BROWSER_ONLY,
   },
@@ -602,7 +683,7 @@ export function inferCompatibility(rawName, category = "") {
   const cat = String(category || "").toLowerCase();
 
   const browserOnlyFns = new Set(["createBrowserGoSeek", "BrowserGoSeek"]);
-  const browserFullFns = new Set(["dispose"]);
+  const browserFullFns = new Set(["dispose", "redactSnapshot"]);
   const browserLimitedFns = new Set([
     "createGoSeek",
     "getCapabilities",
@@ -643,7 +724,7 @@ console.log(caps);
 //   platform: "linux",           // "win32" | "linux" | "darwin"
 //   architecture: "x64",         // "x64" | "arm64" | ...
 //   sections: ["system", "cpu", "memory", "motherboard", "bios", "gpu", "disks", "network", "usb", "pci"],
-//   optionalSections: ["software"],
+//   optionalSections: ["software", "battery", "environment", "processes"],
 //   metrics: ["cpu", "memory", "cpuFrequency", "cpuTemperature", "diskIO", "network"],
 //   elevatedSnapshot: true,      // boolean
 //   notes: string[]
@@ -662,7 +743,7 @@ console.log(caps);
 //   platform: "linux",           // "win32" | "linux" | "darwin"
 //   architecture: "x64",         // process.arch
 //   sections: ["system", "cpu", "memory", "motherboard", "bios", "gpu", "disks", "network", "usb", "pci"],
-//   optionalSections: ["software"],
+//   optionalSections: ["software", "battery", "environment", "processes"],
 //   metrics: ["cpu", "memory", "cpuFrequency", "cpuTemperature", "diskIO", "network"],
 //   elevatedSnapshot: true,      // boolean
 //   notes: string[]
@@ -1014,8 +1095,8 @@ console.log(metrics);
 //   memory:         { available: true, data: { total, free, used, active, available, swaptotal, swapfree } },
 //   cpuFrequency:   { available: true, data: { min: 1.8, max: 3.4, avg: 2.6, cores: [2.4, 2.8] } },
 //   cpuTemperature: { available: true, data: { main: 54.0, cores: [54.0, 52.0], max: 54.0 } },
-//   diskIO:         { available: true, data: { rIO: 12450, wIO: 8320, tIO: 20770 } },
-//   network:        { available: true, data: [{ iface: "eth0", rx_bytes: 981234, tx_bytes: 412908 }] },
+//   diskIO:         { available: true, data: { rIO: 12450, wIO: 8320, tIO: 20770, rIO_sec: 12.5, wIO_sec: 4.2 } },
+//   network:        { available: true, data: [{ iface: "eth0", rx_bytes: 981234, tx_bytes: 412908, rx_sec: 2048, tx_sec: 512 }] },
 //   metadata:       { collectedAt: "2026-01-01T00:00:00.000Z" }
 // }
 goSeek.dispose();`;
@@ -1024,17 +1105,18 @@ goSeek.dispose();`;
     return `import { createGoSeek } from "go-seek";
 
 const goSeek = createGoSeek();
-const monitor = goSeek.startMonitoring({ interval: 2000 }); // min 500 ms
+const monitor = goSeek.startMonitoring({
+  interval: 2000, // min 500 ms
+  thresholds: { cpu: 85, memory: 90, temperature: 80 },
+  alertCooldownMs: 30000,
+});
 // monitor: GoSeekMonitor (EventEmitter) { running: true, start(), stop(), dispose() }
 
 monitor.on("started", ({ interval }) => console.log("Started:", interval));
-// "started" payload: { interval: 2000 }
-
 monitor.on("metrics", (sample) => console.log(sample));
-// "metrics" payload: { cpu, memory, cpuFrequency, cpuTemperature, diskIO, network, metadata: { collectedAt } }
-
+monitor.on("alert", (alert) => console.warn(alert));
+// "alert" payload: { metric: "cpu" | "memory" | "temperature", value: 91.2, threshold: 85, timestamp: "..." }
 monitor.on("error", (err) => console.error(err));
-// "error" payload: Error
 
 // Later:
 monitor.stop();
@@ -1043,12 +1125,17 @@ goSeek.dispose();`;
   if (fnName === "createGoSeekMonitor" || fnName === "GoSeekMonitor") {
     return `import { ${fnName} } from "go-seek";
 
-const monitor = ${fnName}({ interval: 2000 }); // min 500 ms
+const monitor = ${fnName}({
+  interval: 2000, // min 500 ms
+  thresholds: { cpu: 85, memory: 90, temperature: 80 },
+  alertCooldownMs: 30000,
+});
 // Returns GoSeekMonitor (EventEmitter) { running: boolean, start(), stop(), dispose() }
 
 monitor.on("started", ({ interval }) => console.log("Started:", interval));
 monitor.on("metrics", (sample) => console.log(sample));
-// sample: { cpu, memory, cpuFrequency, cpuTemperature, diskIO, network, metadata: { collectedAt } }
+monitor.on("alert", (alert) => console.warn(alert));
+// alert: { metric: "cpu" | "memory" | "temperature", value, threshold, timestamp }
 monitor.on("stopped", () => console.log("Monitor stopped"));
 
 monitor.start();
@@ -1078,8 +1165,8 @@ console.log(res.records);
   }
   if (fnName === "BASIC_ADVANCED_NETWORK_SECTIONS" || fnName === "ALL_ADVANCED_NETWORK_SECTIONS") {
     const listComment = fnName === "ALL_ADVANCED_NETWORK_SECTIONS"
-      ? `["gateway", "routes", "dnsConfig", "wifi", "linkSpeeds", "adapters", "stats", "connections", "listeningPorts", "firewall"]`
-      : `["gateway", "routes", "dnsConfig", "wifi", "linkSpeeds", "adapters", "stats", "connections", "listeningPorts"]`;
+      ? `["gateway", "routes", "dnsConfig", "wifi", "linkSpeeds", "adapters", "stats", "connections", "listeningPorts", "proxy", "vpn", "firewall"]`
+      : `["gateway", "routes", "dnsConfig", "wifi", "linkSpeeds", "adapters", "stats", "connections", "listeningPorts", "proxy", "vpn"]`;
     return `import { getAdvancedNetworkInfo, ${fnName} } from "go-seek";
 
 console.log(${fnName});
@@ -1286,6 +1373,8 @@ console.log(report);
 //   stats:          { available: true, data: [{ iface, rx_bytes, tx_bytes }] },
 //   connections:    { available: true, data: [ /* active sockets */ ] },
 //   listeningPorts: { available: true, data: [{ protocol, state, localAddress, localPort, remoteAddress, remotePort }] },
+//   proxy:          { available: true, data: { enabled, httpProxy, httpsProxy, socksProxy, noProxy, source } },
+//   vpn:            { available: true, data: { active, interfaces: [{ name, addresses, type }] } },
 //   // firewall:    { available: true, data: { backend, raw | globalState & apps | rules } }, // included in mode: "advanced"
 //   metadata: { mode: "basic", runtime: "node", platform: "linux", architecture: "x64", collectedAt: "..." }
 // }`;
@@ -1420,6 +1509,159 @@ console.log(data);
 // macOS:   { backend: "socketfilterfw", globalState: "Firewall is enabled.", apps: "..." }
 // Windows: { backend: "windows-firewall", rules: [{ name, direction, action, profile }] }`;
   }
+  if (fnName === "getBatteryInfo") {
+    return `import { getBatteryInfo } from "go-seek";
+
+const data = await getBatteryInfo();
+console.log(data);
+// Output:
+// {
+//   hasBattery: true,
+//   isCharging: false,
+//   acConnected: false,
+//   percent: 82,
+//   status: "discharging",
+//   cycleCount: 140,
+//   healthPercent: 94.5,
+//   batteries: [{ name: "BAT0", status: "discharging", isCharging: false, percent: 82, cycleCount: 140, maxCapacity: null, designCapacity: null, currentCapacity: null, healthPercent: 94.5, voltage: 11.4, manufacturer: "SMP", model: "L20M4" }]
+// }`;
+  }
+  if (fnName === "getEnvironmentInfo") {
+    return `import { getEnvironmentInfo } from "go-seek";
+
+const data = await getEnvironmentInfo();
+console.log(data);
+// Output:
+// {
+//   isContainer: false,
+//   containerRuntime: null,      // "docker" | "kubernetes" | "podman" | "lxc" | "containerd" | null
+//   isWsl: false,
+//   wslVersion: null,            // 1 | 2 | null
+//   isVm: false,
+//   hypervisor: null,            // "vmware" | "virtualbox" | "kvm" | "qemu" | "hyper-v" | ... | null
+//   isCi: false,
+//   ciProvider: null,
+//   runtime: "node",             // "node" | "electron"
+//   nodeVersion: "22.12.0",
+//   platform: "linux",
+//   arch: "x64",
+//   isElevated: false,
+//   shell: "/bin/bash",
+//   timezone: "Asia/Kolkata",
+//   locale: "en-IN",
+//   user: "alice"
+// }`;
+  }
+  if (fnName === "getProcesses") {
+    return `import { getProcesses } from "go-seek";
+
+const list = await getProcesses();
+console.log(list.slice(0, 2));
+// Output (Array<ProcessEntry>):
+// [
+//   {
+//     pid: 1234,
+//     ppid: 1,
+//     cpuPercent: 12.5,
+//     memPercent: 1.8,
+//     memoryBytes: 157286400,
+//     state: "S",
+//     user: "alice",
+//     name: "node"
+//   }
+// ]`;
+  }
+  if (fnName === "getTopProcesses") {
+    return `import { getTopProcesses } from "go-seek";
+
+const top = await getTopProcesses({ sortBy: "memory", limit: 5 });
+console.log(top);
+// Output (sorted Array<ProcessEntry>, capped at limit):
+// [{ pid: 1234, ppid: 1, cpuPercent: 12.5, memPercent: 4.2, memoryBytes: 335544320, state: "S", user: "alice", name: "node" }]`;
+  }
+  if (fnName === "redactSnapshot") {
+    return `import { createGoSeek, redactSnapshot } from "go-seek";
+
+const goSeek = createGoSeek();
+const raw = await goSeek.getSnapshot({ sections: ["system", "network"] });
+const safe = redactSnapshot(raw, { hash: true });
+console.log(safe);
+// Works identically in Node.js, Electron, and Browser (go-seek/browser).
+// Options: { replacement?: "[REDACTED]", hash?: boolean, fields?: string[], redactIps?, redactMacs?, redactSerials?, redactHostnames?, redactUsers? }
+goSeek.dispose();`;
+  }
+  if (fnName === "measureTcpLatency") {
+    return `import { measureTcpLatency } from "go-seek";
+
+const result = await measureTcpLatency({ host: "1.1.1.1", port: 443, count: 4, timeout: 2000, intervalMs: 100 });
+console.log(result);
+// Output:
+// {
+//   host: "1.1.1.1",
+//   port: 443,
+//   count: 4,
+//   succeeded: 4,
+//   failed: 0,
+//   lossPercent: 0,
+//   minMs: 10.2,
+//   maxMs: 14.8,
+//   avgMs: 12.1,
+//   jitterMs: 1.5,
+//   samples: [ /* TcpConnectivityResult[] */ ]
+// }`;
+  }
+  if (fnName === "getTlsCertificate") {
+    return `import { getTlsCertificate } from "go-seek";
+
+const cert = await getTlsCertificate({ host: "example.com", port: 443, timeout: 5000 });
+console.log(cert);
+// Output:
+// {
+//   host: "example.com",
+//   port: 443,
+//   subject: { CN: "example.com" },
+//   issuer: { CN: "DigiCert Global G2 TLS RSA SHA256 2020 CA1" },
+//   subjectAltNames: ["DNS:example.com", "DNS:www.example.com"],
+//   validFrom: "2026-01-01T00:00:00.000Z",
+//   validTo: "2027-01-01T00:00:00.000Z",
+//   daysRemaining: 215,
+//   expired: false,
+//   authorized: true,
+//   authorizationError: null,
+//   protocol: "TLSv1.3",
+//   cipher: "TLS_AES_256_GCM_SHA384",
+//   fingerprint256: "AA:BB:...",
+//   serialNumber: "0123..."
+// }`;
+  }
+  if (fnName === "getProxyConfig") {
+    return `import { getProxyConfig } from "go-seek";
+
+const proxy = await getProxyConfig();
+console.log(proxy);
+// Output:
+// {
+//   enabled: false,
+//   httpProxy: null,
+//   httpsProxy: null,
+//   socksProxy: null,
+//   noProxy: null,
+//   source: "none"               // "env" | "scutil" | "windows-registry" | "none"
+// }`;
+  }
+  if (fnName === "getVpnInterfaces") {
+    return `import { getVpnInterfaces } from "go-seek";
+
+const vpn = await getVpnInterfaces();
+console.log(vpn);
+// Output:
+// {
+//   active: true,
+//   interfaces: [
+//     { name: "wg0", addresses: ["10.8.0.2"], type: "wireguard" }
+//   ]
+// }`;
+  }
   if (fnName === "GoSeekError" || fnName === "createGoSeekError" || fnName === "isGoSeekError") {
     return `import { createGoSeekError, isGoSeekError } from "go-seek";
 
@@ -1454,13 +1696,13 @@ goSeek.dispose();`;
 }
 
 /**
- * Merges the verified v1.1.0 catalog with any newly added APIs discovered in live
+ * Merges the verified v1.2.0 catalog with any newly added APIs discovered in live
  * GitHub / npm Markdown docs so the table is always accurate AND auto-updates on new releases.
  */
 export function buildVerifiedParameters(liveMarkdown = "") {
   const items = new Map();
 
-  // 1. Seed with verified canonical APIs from go-seek v1.1.0
+  // 1. Seed with verified canonical APIs from go-seek v1.2.0
   for (const api of VERIFIED_GO_SEEK_APIS) {
     const baseKey = api.name.replace(/\(.*$/, "").trim().toLowerCase();
     items.set(baseKey, {
@@ -1481,7 +1723,7 @@ export function buildVerifiedParameters(liveMarkdown = "") {
       if (!baseName || baseName.length < 4 || baseName.length > 60) return;
       if (!/^[a-zA-Z_$][\w$]*$/.test(baseName)) return;
       // Only accept valid go-seek naming patterns so prose words aren't misparsed
-      if (!/^(?:get|create|start|stop|clear|lookup|reverse|check|is|GoSeek|BrowserGoSeek|ELEVATED_|DNS_|BASIC_|ALL_)/.test(baseName)) {
+      if (!/^(?:get|create|start|stop|clear|lookup|reverse|check|measure|redact|is|GoSeek|BrowserGoSeek|ELEVATED_|DNS_|BASIC_|ALL_)/.test(baseName)) {
         return;
       }
       const key = baseName.toLowerCase();
@@ -1588,7 +1830,7 @@ export function parseChangelogReleases(changelogMd = "") {
 
 /**
  * Fetches live package metadata from npm registry + GitHub (`package.json`, `docs/API.md`,
- * `docs/USER_MANUAL.md`, `README.md`, `CHANGELOG.md`) and merges with the verified v1.1.0 catalog.
+ * `docs/USER_MANUAL.md`, `README.md`, `CHANGELOG.md`) and merges with the verified v1.2.0 catalog.
  */
 export async function fetchLiveGoSeekData({ bypassCache = false } = {}) {
   if (!bypassCache && typeof window !== "undefined") {
@@ -1612,7 +1854,7 @@ export async function fetchLiveGoSeekData({ bypassCache = false } = {}) {
   ]);
 
   const npmVersion = npmMeta?.["dist-tags"]?.latest || "";
-  const ghVersion = ghPkg?.version || "1.1.0";
+  const ghVersion = ghPkg?.version || "1.2.0";
   const useGhAsLatest = !npmVersion || compareSemver(ghVersion, npmVersion) >= 0;
   const latestVersion = useGhAsLatest ? ghVersion : npmVersion;
   const latestPkg = useGhAsLatest ? (ghPkg || {}) : (npmMeta?.versions?.[npmVersion] || {});
@@ -1628,17 +1870,17 @@ export async function fetchLiveGoSeekData({ bypassCache = false } = {}) {
 
   const latestRelease =
     changelogReleases.find((r) => r.version === latestVersion) ||
-    (latestVersion === "1.1.0"
+    (latestVersion === "1.2.0"
       ? {
-          version: "1.1.0",
-          summary: "v1.1.0 (black-cat) — Minimal devDependencies (tsup/vitest removed), direct pure-ESM src/ exports, and Node.js built-in node:test suite with full cross-OS verification.",
+          version: "1.2.0",
+          summary: "v1.2.0 (black-cat) — Diagnostics suite expansion: CLI (`npx go-seek`), TLS certificate inspector, battery/power, environment/container/WSL/VM detection, processes, privacy redaction, monitor threshold alerts, live rates, TCP latency/jitter, proxy/VPN detection, and multi-mount filesystems.",
           highlights: [
-            "Minimal devDependencies: removed tsup and vitest (135 -> 3 lockfile packages); retains typescript and @types/node for strict JSDoc type-checking",
-            "Direct pure-ESM src/ exports (./src/index.js and ./src/adapters/browser.js) with zero runtime dependencies",
-            "Migrated to Node.js built-in node --test runner with 133 passing tests across linux, darwin, win32, freebsd, electron, and browser environments",
-            "Full Network & DNS diagnostics (getBasicNetworkInfo, getIpAddresses, lookupDns, getDnsRecords, checkTcp/Port/Http/Https, getAdvancedNetworkInfo)",
-            "Opt-in elevated snapshots (getElevatedSnapshot, ELEVATED_SECTIONS, clearElevatedCache)",
-            "Dual-target exports: Node.js/Electron (`go-seek`) + Browser adapter (`go-seek/browser`) with bundled TypeScript definitions",
+            "Zero-dependency CLI (`npx go-seek` — snapshot, metrics --watch, network, battery, env, processes, tls, check, --redact, --json)",
+            "TLS/SSL certificate inspector (`getTlsCertificate`) & TCP latency/jitter probes (`measureTcpLatency`)",
+            "Battery/power (`getBatteryInfo`), environment/container/WSL/VM detection (`getEnvironmentInfo`), and process listing (`getProcesses`, `getTopProcesses`)",
+            "Privacy redaction (`redactSnapshot`, `getSnapshot({ redact })`) available in Node.js, Electron, and Browser",
+            "Monitor threshold alerts (`thresholds`, `alertCooldownMs`, `\"alert\"` event) & live `rx_sec`/`tx_sec`/`rIO_sec`/`wIO_sec` rates",
+            "Proxy & VPN detection (`getProxyConfig`, `getVpnInterfaces`) and multi-mount filesystems on Linux (`/proc/mounts`) & macOS (`df -kP`)",
           ],
         }
       : changelogReleases[0] || {
@@ -1649,10 +1891,10 @@ export async function fetchLiveGoSeekData({ bypassCache = false } = {}) {
 
   const depCount = Object.keys(latestPkg.dependencies || {}).length;
   const sourceLabel = rawApi || rawManual
-    ? "Verified v1.1.0 + Live GitHub & npm"
+    ? "Verified v1.2.0 + Live GitHub & npm"
     : npmMeta
-      ? "Verified v1.1.0 + Live npm Registry"
-      : "Verified v1.1.0 Offline Catalog";
+      ? "Verified v1.2.0 + Live npm Registry"
+      : "Verified v1.2.0 Offline Catalog";
 
   const data = {
     meta: {
