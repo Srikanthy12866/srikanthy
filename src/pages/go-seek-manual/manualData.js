@@ -18,7 +18,7 @@ export const GO_SEEK_SOURCES = {
   rawBaseUrl: "https://raw.githubusercontent.com/Srikanthy12866/npm-go-seek/main",
 };
 
-const CACHE_KEY = "goseek.npm.live.v7";
+const CACHE_KEY = "goseek.npm.live.v8";
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 const FE_YES = {
@@ -629,6 +629,135 @@ export const VERIFIED_GO_SEEK_APIS = [
     parameters: "value: unknown",
     returns: "value is GoSeekError",
     description: "Type-guard helper to check whether a caught error is a structured `GoSeekError` instance.",
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+
+  // 10. CLI (npx go-seek)
+  {
+    name: "go-seek snapshot",
+    category: "CLI (npx go-seek)",
+    parameters: "--sections <list>, --redact, --json",
+    returns: "JSON stdout · exit 0 | 1",
+    description: "CLI command that collects requested host snapshot sections with optional privacy redaction (`npx go-seek snapshot`).",
+    example: `# Collect selected host snapshot sections
+npx go-seek snapshot --sections system,cpu,memory,network --redact
+
+# Or with global install:
+npm install -g go-seek
+go-seek snapshot --sections system,battery --json
+
+# Exit codes: 0 on success, 1 on error`,
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "go-seek metrics",
+    category: "CLI (npx go-seek)",
+    parameters: "--watch, --interval <ms>, --redact, --json",
+    returns: "JSON / NDJSON stdout · exit 0 | 1",
+    description: "CLI command that prints live CPU, memory, temp, disk I/O, and network metrics, or streams continuously with `--watch` (min `500` ms interval).",
+    example: `# One-shot metrics snapshot
+npx go-seek metrics
+
+# Continuous newline-delimited JSON stream every 1 second
+npx go-seek metrics --watch --interval 1000 --redact
+
+# Exit codes: 0 on success/SIGINT/SIGTERM, 1 on invalid options or error`,
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "go-seek network",
+    category: "CLI (npx go-seek)",
+    parameters: "--mode basic | advanced, --redact, --json",
+    returns: "JSON stdout · exit 0 | 1",
+    description: "CLI command that collects advanced network diagnostics (gateway, routes, DNS, Wi-Fi, proxy, VPN, plus firewall in `advanced` mode). Invalid `--mode` exits `1`.",
+    example: `# Basic advanced network diagnostics
+npx go-seek network --mode basic
+
+# Include firewall inspection (best-effort) with redacted identifiers
+npx go-seek network --mode advanced --redact
+
+# Exit codes: 0 on success, 1 on invalid --mode or error`,
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "go-seek battery",
+    category: "CLI (npx go-seek)",
+    parameters: "--redact, --json",
+    returns: "JSON stdout · exit 0 | 1",
+    description: "CLI command that reports cross-platform battery and AC power status (charge %, charging state, cycle count, health %).",
+    example: `# Inspect battery and AC adapter status
+npx go-seek battery
+npx go-seek battery --redact --json
+
+# Exit codes: 0 on success, 1 on error`,
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "go-seek env",
+    category: "CLI (npx go-seek)",
+    parameters: "--redact, --json",
+    returns: "JSON stdout · exit 0 | 1",
+    description: "CLI command that detects container runtimes, WSL 1/2, VM/hypervisor, CI provider, privilege elevation, shell, timezone, and locale.",
+    example: `# Detect runtime environment
+npx go-seek env
+npx go-seek env --redact --json
+
+# Exit codes: 0 on success, 1 on error`,
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "go-seek processes",
+    category: "CLI (npx go-seek)",
+    parameters: "--sort cpu | memory, --limit <n>, --redact, --json",
+    returns: "JSON stdout · exit 0 | 1",
+    description: "CLI command that lists top running processes sorted by CPU or memory usage. Invalid `--sort` or `--limit` exits `1`.",
+    example: `# Top 10 CPU consumers (default)
+npx go-seek processes
+
+# Top 5 memory consumers with usernames redacted
+npx go-seek processes --sort memory --limit 5 --redact
+
+# Exit codes: 0 on success, 1 on invalid --sort/--limit or error`,
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "go-seek tls <host>",
+    category: "CLI (npx go-seek)",
+    parameters: "--port <n>, --timeout <ms>, --redact, --json",
+    returns: "JSON stdout · exit 0 | 1",
+    description: "CLI command that inspects a remote TLS/SSL peer certificate (supports hostnames and IPv4/IPv6 literals; default port `443`, timeout `5000` ms).",
+    example: `# Inspect HTTPS certificate on default port 443
+npx go-seek tls example.com
+
+# Inspect custom port / IP literal with timeout
+npx go-seek tls example.com --port 8443 --timeout 5000
+npx go-seek tls 127.0.0.1 --port 8443 --redact
+
+# Exit codes: 0 on success, 1 on missing host, timeout, or TLS error`,
+    ...FE_BACKEND_ONLY,
+    osSupport: OS_ALL,
+  },
+  {
+    name: "go-seek check <target>",
+    category: "CLI (npx go-seek)",
+    parameters: "--timeout <ms>, --redact, --json",
+    returns: "JSON stdout · exit 0 (reachable) | 1",
+    description: "CLI command that checks reachability for an HTTP(S) URL, `host:port`, or bracketed `[ipv6]:port` target (supports `--redact`).",
+    example: `# HTTP / HTTPS check
+npx go-seek check https://example.com --timeout 5000
+
+# TCP port check (IPv4/hostname and bracketed IPv6)
+npx go-seek check 127.0.0.1:5432 --redact
+npx go-seek check [::1]:8080 --timeout 2000
+
+# Exit codes: 0 if reachable, 1 if unreachable, invalid target, or error`,
     ...FE_BACKEND_ONLY,
     osSupport: OS_ALL,
   },
